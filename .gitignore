@@ -1,0 +1,22 @@
+# Compilación
+.gradle/
+build/
+.kotlin/
+captures/
+*.apk
+*.aab
+
+# Configuración local (rutas del SDK) y claves: nunca se suben
+local.properties
+*.jks
+*.keystore
+keystore.properties
+
+# IDE y sistema
+.idea/
+*.iml
+.DS_Store
+
+# Claude Code
+.claude/worktrees/
+.claude/settings.local.json
