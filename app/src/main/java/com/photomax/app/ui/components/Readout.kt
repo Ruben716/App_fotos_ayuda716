@@ -12,7 +12,6 @@ import androidx.compose.foundation.selection.toggleable
 import androidx.compose.foundation.shape.CircleShape
 import androidx.compose.foundation.shape.RoundedCornerShape
 import androidx.compose.foundation.text.BasicText
-import androidx.compose.foundation.text.TextAutoSize
 import androidx.compose.material3.MaterialTheme
 import androidx.compose.material3.Text
 import androidx.compose.runtime.Composable
@@ -31,10 +30,10 @@ import androidx.compose.ui.semantics.semantics
 import androidx.compose.ui.unit.Dp
 import androidx.compose.ui.unit.coerceAtMost
 import androidx.compose.ui.unit.dp
-import androidx.compose.ui.unit.sp
 import com.photomax.app.R
 import com.photomax.app.ui.dial.ControlState
 import com.photomax.app.ui.theme.Chalk
+import com.photomax.app.ui.theme.LINE_HEIGHT_RATIO
 
 internal val AutoChipHeight = 24.dp
 
@@ -50,7 +49,7 @@ internal fun Readout(
 ) {
     val color by animateColorAsState(dial.color, label = "valor")
     // Llena el hueco, sin importar el tamaño de letra del sistema.
-    val largest = with(LocalDensity.current) { (valueHeight * 0.86f).coerceAtMost(42.dp).toSp() }
+    val largest = with(LocalDensity.current) { (valueHeight / LINE_HEIGHT_RATIO).coerceAtMost(42.dp).toSp() }
     val description = stringResource(R.string.auto_of, stringResource(dial.control.fullName))
     Column(
         modifier = modifier
@@ -66,7 +65,7 @@ internal fun Readout(
                 style = MaterialTheme.typography.displaySmall,
                 color = ColorProducer { color },
                 maxLines = 1,
-                autoSize = TextAutoSize.StepBased(minFontSize = 14.sp, maxFontSize = largest, stepSize = 0.5.sp),
+                autoSize = FitInOneLine(largest),
             )
         }
         AutoChip(isOn = !dial.isManual, Modifier.clearAndSetSemantics {})

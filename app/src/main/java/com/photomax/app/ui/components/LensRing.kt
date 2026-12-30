@@ -28,6 +28,7 @@ import androidx.compose.ui.graphics.Color
 import androidx.compose.ui.graphics.ColorFilter
 import androidx.compose.ui.graphics.Path
 import androidx.compose.ui.graphics.StrokeCap
+import androidx.compose.ui.graphics.TransformOrigin
 import androidx.compose.ui.graphics.drawscope.DrawScope
 import androidx.compose.ui.graphics.drawscope.Stroke
 import androidx.compose.ui.graphics.drawscope.rotate
@@ -80,6 +81,7 @@ private const val FADE_DEGREES = 38f
 
 /** Las estrías llegan más lejos, hasta perderse en el borde de abajo. */
 private const val GRIP_DEGREES = 116f
+private const val GRIP_SPACING = 1.9f
 
 /** Lo que gira el grabado mientras aparece. */
 private const val REVEAL_DEGREES = 24f
@@ -147,11 +149,19 @@ internal fun LensRing(
             .systemGestureExclusion()
             .then(gestures),
     ) {
-        // En dos capas: al girar solo se redibuja lo que se mueve.
+        // En capas: al girar solo se redibuja el grabado.
         Canvas(Modifier.matchParentSize().graphicsLayer()) { drawBarrel(ringCenter(ringSize), ringSize) }
+        Canvas(
+            Modifier
+                .matchParentSize()
+                .graphicsLayer {
+                    transformOrigin = TransformOrigin(0.5f, ringSize.radius.toPx() / size.height)
+                    // Las estrías son iguales entre sí: basta con rotar lo que hay de una a la siguiente.
+                    rotationZ = -(ring?.angle ?: 0f).mod(GRIP_SPACING)
+                },
+        ) { drawGrip(ringCenter(ringSize), ringSize) }
         Canvas(Modifier.matchParentSize().graphicsLayer()) {
             val center = ringCenter(ringSize)
-            drawGrip(center, ringSize, ring?.angle ?: 0f)
             if (ring != null) {
                 drawEngraving(center, ringSize, engraving, ring.angle, color, reveal.value, strength)
                 drawIndex(center, ringSize, color.copy(alpha = reveal.value * strength))
@@ -281,13 +291,13 @@ private fun DrawScope.drawBarrel(center: Offset, ring: RingSize) {
     drawCircle(Color.White.copy(alpha = 0.15f), glass, center, style = Stroke(hairline))
 }
 
-/** Estrías del borde, que giran con el anillo y brillan solo donde les da la luz. */
-private fun DrawScope.drawGrip(center: Offset, ring: RingSize, angle: Float) {
+/** Estrías del borde, que brillan solo donde les da la luz. */
+private fun DrawScope.drawGrip(center: Offset, ring: RingSize) {
     val outer = ring.radius.toPx() - 1.5.dp.toPx()
     val inner = (ring.radius - ring.grip).toPx() + 2.dp.toPx()
-    val spacing = 1.9f
-    var turn = -GRIP_DEGREES - (angle + GRIP_DEGREES).mod(spacing)
-    while (turn < GRIP_DEGREES) {
+    var turn = -GRIP_DEGREES
+    // Una de más, para que al rotar no falte ninguna.
+    while (turn < GRIP_DEGREES + GRIP_SPACING) {
         val light = 0.12f + 0.24f * glint(turn + 34f, 6) + 0.18f * glint(turn - 46f, 8)
         val direction = Offset(sin(turn.toRadians()), -cos(turn.toRadians()))
         drawLine(
@@ -296,7 +306,7 @@ private fun DrawScope.drawGrip(center: Offset, ring: RingSize, angle: Float) {
             end = center + direction * inner,
             strokeWidth = 1.3.dp.toPx(),
         )
-        turn += spacing
+        turn += GRIP_SPACING
     }
 }
 
@@ -352,7 +362,7 @@ private fun DrawScope.drawEngraving(
         val alpha = ((VISIBLE_DEGREES - abs(turn)) / FADE_DEGREES).coerceAtMost(1f) * reveal * strength
         // Solo toma color la que está pasando bajo el índice.
         val closeness = (1 - abs(turn) / 5f).coerceAtLeast(0f)
-        val tint = lerp(Chalk, color, closeness)
+        val tint = if (closeness > 0) lerp(Chalk, color, closeness) else Chalk
         rotate(turn, center) {
             val top = center.y - ring.tickStart.toPx()
             drawLine(

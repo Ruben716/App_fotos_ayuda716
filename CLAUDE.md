@@ -48,8 +48,9 @@ sdk sdk install platform-tools platforms/android-37.1 build-tools/36.0.0
 
 - Maven Central responde a veces 429 («Too Many Requests»): no es una versión mal escrita, se repite el comando.
 - `sdk preview render --fqn=<paquete.ArchivoKt.Función> --output=<carpeta>` convierte un `@Preview` en PNG sin dispositivo.
-- Emulador: no hay KVM, así que va por software (arranca en unos 4 minutos y es lento, pero la cámara emulada tiene
-  control manual completo: ISO 100–1000, hasta 10 s, enfoque y balance de blancos).
+- Emulador: no hay KVM, así que va por software. Arranca en unos 5 minutos y es lento; uno solo a la vez, o Android se
+  reinicia. La cámara emulada tiene control manual completo: ISO 100–1600 y hasta 0,3 s la trasera, ISO 100–1000 y
+  hasta 10 s la frontal.
   ```bash
   sdk sdk install emulator system-images/android-30/aosp_atd/x86_64
   echo no | $ANDROID_HOME/cmdline-tools/latest/bin/avdmanager create avd -n atd30 -k "system-images;android-30;aosp_atd;x86_64" -d pixel_5
@@ -60,6 +61,8 @@ sdk sdk install platform-tools platforms/android-37.1 build-tools/36.0.0
   - Antes de abrir la app: `adb shell setprop debug.hwui.drawing_enabled 1` (la imagen ATD no dibuja nada) y
     `adb shell cmd overlay disable com.android.internal.emulation.pixel_5` (le quita el recorte de pantalla del Pixel).
   - La app depurable da ANR ahí. Las pruebas se corren en una copia del proyecto con `isDebuggable = false` en `debug`.
+  - Recién instalada va interpretada y también puede dar ANR: antes de abrirla,
+    `adb shell cmd package compile -m speed -f com.photomax.app`.
   - `adb shell input` y `screencap` se cuelgan con la cámara abierta. Capturas: `adb emu screenrecord screenshot <carpeta>`;
     toques: `event mouse <x> <y> 0 <1|0>` en la consola del emulador (puerto 5554, clave en `~/.emulator_console_auth_token`).
   - No trae la app de Ajustes ni una galería. La cámara tarda más de 10 s en abrir o en cambiar de formato.
@@ -119,6 +122,9 @@ disparador van en el vidrio. Todas las pantallas usan el mismo lente (`LensLayou
 - Formato, cuadrícula e histograma se recuerdan; los ajustes manuales no: la app siempre abre en Auto. Cada cámara
   guarda los suyos mientras la app siga abierta.
 - Si el enfoque no está calibrado (`LENS_INFO_FOCUS_DISTANCE_CALIBRATION`), se muestra de 0 a 10 en vez de metros.
+- Para que el anillo gire parejo, las estrías van en su propia capa, que solo rota, y el valor se ajusta con
+  `FitInOneLine`, que lo mide una vez (`TextAutoSize.StepBased` prueba siete tamaños). La fluidez se mide con
+  `adb shell dumpsys gfxinfo com.photomax.app framestats`.
 - El celular no vibra al disparar, para no mover la foto.
 - La clave de depuración se crea en cada contenedor: para instalar un APK de otra sesión hay que desinstalar antes el
   anterior. Las fotos se quedan.

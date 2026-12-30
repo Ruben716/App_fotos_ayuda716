@@ -16,6 +16,9 @@ private val NationalPark = FontFamily(
     Font(R.font.national_park_bold, FontWeight.Bold),
 )
 
+/** Lo que ocupa a lo alto una línea de esta letra, en veces su tamaño: 1,33 y un poco por el redondeo. */
+internal const val LINE_HEIGHT_RATIO = 1.36f
+
 /** Con cifras de ancho fijo, para que los números no bailen al cambiar. */
 private val Base = TextStyle(fontFamily = NationalPark, fontWeight = FontWeight.Medium, fontFeatureSettings = "tnum")
 
