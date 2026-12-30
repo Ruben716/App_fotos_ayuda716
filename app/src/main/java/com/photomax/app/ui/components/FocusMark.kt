@@ -7,9 +7,6 @@ import androidx.compose.animation.core.RepeatMode
 import androidx.compose.animation.core.infiniteRepeatable
 import androidx.compose.animation.core.tween
 import androidx.compose.foundation.Canvas
-import androidx.compose.foundation.background
-import androidx.compose.foundation.layout.Column
-import androidx.compose.foundation.layout.Row
 import androidx.compose.foundation.layout.offset
 import androidx.compose.foundation.layout.size
 import androidx.compose.runtime.Composable
@@ -32,19 +29,17 @@ import androidx.compose.ui.semantics.LiveRegionMode
 import androidx.compose.ui.semantics.contentDescription
 import androidx.compose.ui.semantics.liveRegion
 import androidx.compose.ui.semantics.semantics
-import androidx.compose.ui.tooling.preview.Preview
 import androidx.compose.ui.unit.dp
 import androidx.compose.ui.unit.round
 import com.photomax.app.R
-import com.photomax.app.ui.theme.Amber
-import com.photomax.app.ui.theme.Mint
-import com.photomax.app.ui.theme.Paper
+import com.photomax.app.ui.theme.Chalk
+import com.photomax.app.ui.theme.Coral
 import kotlinx.coroutines.delay
 
 internal enum class FocusPhase(val color: Color, @param:StringRes val description: Int) {
-    SEARCHING(Paper, R.string.focus_searching),
-    FOCUSED(Mint, R.string.focus_done),
-    MISSED(Amber, R.string.focus_missed),
+    SEARCHING(Chalk, R.string.focus_searching),
+    FOCUSED(Chalk, R.string.focus_done),
+    MISSED(Coral, R.string.focus_missed),
 }
 
 /** Punto tocado para enfocar, en píxeles de la vista previa, y cómo va el enfoque. */
@@ -62,16 +57,16 @@ internal fun FocusTouch?.after(point: Offset, focusState: Int): FocusTouch? = wh
 private fun FocusTouch?.resolved(point: Offset, phase: FocusPhase): FocusTouch? =
     if (this?.point == point) FocusTouch(point, phase) else this
 
-private val MarkSize = 80.dp
-private const val SplitDp = 9f
+private val MarkSize = 72.dp
+private const val SplitDp = 5f
 private const val ResultMillis = 1_200L
 
 // CameraX se rinde a los 5 s. Si otra orden canceló el enfoque no avisa, y la marca se retira igual.
 private const val SearchLimitMillis = 5_500L
 
 /**
- * Marca en el punto tocado, como un telémetro: la marca central aparece partida mientras busca y sus
- * mitades se alinean al enfocar. Si no lo logra quedan corridas y el aro se corta.
+ * Marca en el punto tocado, como el vidrio de enfoque de una cámara de rollo: la línea del centro aparece partida
+ * mientras busca y sus mitades se juntan al enfocar. Si no lo logra quedan corridas y el aro se corta.
  *
  * Se retira sola y avisa con [onFinished].
  */
@@ -110,32 +105,18 @@ internal fun FocusMark(touch: FocusTouch, onFinished: () -> Unit, modifier: Modi
 }
 
 private fun DrawScope.drawFocusMark(phase: FocusPhase, split: Float) {
-    val ring = Path().apply { addOval(Rect(center, 26.dp.toPx())) }
-    val cuts = PathEffect.dashPathEffect(floatArrayOf(6.dp.toPx(), 7.6.dp.toPx())).takeIf { phase == FocusPhase.MISSED }
+    val ring = Path().apply { addOval(Rect(center, 30.dp.toPx())) }
+    val cuts = PathEffect.dashPathEffect(floatArrayOf(7.dp.toPx(), 6.5.dp.toPx())).takeIf { phase == FocusPhase.MISSED }
     val halves = Path().apply {
-        moveTo(center.x - split, center.y - 37.dp.toPx())
-        relativeLineTo(0f, 25.dp.toPx())
-        moveTo(center.x + split, center.y + 12.dp.toPx())
-        relativeLineTo(0f, 25.dp.toPx())
+        moveTo(center.x - 11.dp.toPx(), center.y - split)
+        relativeLineTo(11.dp.toPx(), 0f)
+        moveTo(center.x, center.y + split)
+        relativeLineTo(11.dp.toPx(), 0f)
     }
     // Un filo oscuro por debajo la mantiene visible sobre un cielo claro.
-    val outline = Color.Black.copy(alpha = 0.6f)
-    drawPath(ring, outline, style = Stroke(5.dp.toPx(), pathEffect = cuts))
-    drawPath(halves, outline, style = Stroke(6.dp.toPx()))
-    drawPath(ring, phase.color, style = Stroke(2.5.dp.toPx(), pathEffect = cuts))
-    drawPath(halves, phase.color, style = Stroke(3.5.dp.toPx()))
-}
-
-@Preview
-@Composable
-private fun FocusMarkPreview() = Column {
-    for (back in listOf(Color(0xFFCFE3EE), Color(0xFF26352F))) {
-        Row(Modifier.background(back)) {
-            for (phase in FocusPhase.entries) {
-                Canvas(Modifier.size(MarkSize)) {
-                    drawFocusMark(phase, if (phase == FocusPhase.FOCUSED) 0f else SplitDp.dp.toPx())
-                }
-            }
-        }
-    }
+    val outline = Color.Black.copy(alpha = 0.5f)
+    drawPath(ring, outline, style = Stroke(4.dp.toPx(), pathEffect = cuts))
+    drawPath(halves, outline, style = Stroke(4.5.dp.toPx()))
+    drawPath(ring, phase.color, style = Stroke(2.dp.toPx(), pathEffect = cuts))
+    drawPath(halves, phase.color, style = Stroke(2.5.dp.toPx()))
 }

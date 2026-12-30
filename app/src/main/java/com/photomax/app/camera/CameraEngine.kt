@@ -25,8 +25,14 @@ interface CameraEngine {
     /** Zoom vigente según CameraX, que lo devuelve a 1 al cambiar de cámara o al pausar. */
     val zoomRatio: StateFlow<Float>
 
-    /** Cámaras que existen en el equipo; vacío si no hay ninguna utilizable. */
-    suspend fun availableLenses(): Set<Lens>
+    /** Lo que la cámara está usando ahora mismo. Vuelve a estar vacío al cerrar la sesión. */
+    val readings: StateFlow<CameraReadings>
+
+    /** `null` si no se pidió en [applyOutputs] o si todavía no llegó ninguno. */
+    val histogram: StateFlow<Histogram?>
+
+    /** Cámaras que existen en el equipo y lo que permite cada una; vacío si no hay ninguna utilizable. */
+    suspend fun lenses(): Map<Lens, LensCapabilities>
 
     /**
      * Abre [lens] y la mantiene abierta mientras viva la corrutina; al cancelarla, la suelta.
@@ -36,8 +42,18 @@ interface CameraEngine {
     suspend fun runSession(owner: LifecycleOwner, lens: Lens)
 
     /**
-     * Toma una foto y la guarda en la galería. [onShutter] se llama en el hilo principal cuando
-     * empieza la exposición.
+     * Cambia los ajustes de la vista previa y de las próximas fotos, con la cámara abierta o antes de abrirla.
+     *
+     * Se puede llamar en cada paso del dial: si llegan más rápido de lo que la cámara los aplica, vale el último.
+     */
+    fun applySettings(settings: CaptureSettings)
+
+    /** Cambia el formato de las fotos y el histograma, con la cámara abierta o antes de abrirla. */
+    fun applyOutputs(outputs: CameraOutputs)
+
+    /**
+     * Toma una foto con los últimos ajustes y la guarda en la galería. [onShutter] se llama en el hilo
+     * principal cuando empieza la exposición.
      *
      * No lanza por fallos de cámara ni de disco: los devuelve como [PhotoResult.Failed].
      */
@@ -59,7 +75,7 @@ sealed interface CameraStatus {
 enum class CameraProblem { NO_CAMERA, IN_USE, DISABLED_BY_POLICY, UNKNOWN }
 
 sealed interface PhotoResult {
-    /** [uri] es la dirección `content://` de la foto en la galería. */
+    /** [uri] es la dirección `content://` de la foto en la galería; en RAW+JPEG, la del JPEG. */
     data class Saved(val uri: String) : PhotoResult
 
     data class Failed(val reason: PhotoFailure) : PhotoResult

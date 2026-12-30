@@ -13,13 +13,16 @@ import androidx.lifecycle.viewmodel.viewModelFactory
 import com.photomax.app.camera.CameraXEngine
 import com.photomax.app.ui.CameraViewModel
 import com.photomax.app.ui.PhotomaxApp
+import com.photomax.app.ui.PreferencesChoiceStore
 import com.photomax.app.ui.hasCameraPermission
 import com.photomax.app.ui.theme.PhotomaxTheme
 
 class MainActivity : ComponentActivity() {
 
     private val viewModel: CameraViewModel by viewModels {
-        viewModelFactory { initializer { CameraViewModel(CameraXEngine(applicationContext)) } }
+        viewModelFactory {
+            initializer { CameraViewModel(CameraXEngine(applicationContext), PreferencesChoiceStore(applicationContext)) }
+        }
     }
 
     override fun onCreate(savedInstanceState: Bundle?) {

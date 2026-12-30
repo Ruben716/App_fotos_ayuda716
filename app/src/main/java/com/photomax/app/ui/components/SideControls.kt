@@ -10,13 +10,11 @@ import androidx.compose.animation.fadeOut
 import androidx.compose.animation.scaleIn
 import androidx.compose.animation.togetherWith
 import androidx.compose.foundation.Image
-import androidx.compose.foundation.background
 import androidx.compose.foundation.border
 import androidx.compose.foundation.clickable
-import androidx.compose.foundation.layout.Box
 import androidx.compose.foundation.layout.fillMaxSize
 import androidx.compose.foundation.layout.size
-import androidx.compose.foundation.shape.RoundedCornerShape
+import androidx.compose.foundation.shape.CircleShape
 import androidx.compose.material3.Icon
 import androidx.compose.runtime.Composable
 import androidx.compose.runtime.LaunchedEffect
@@ -24,7 +22,6 @@ import androidx.compose.runtime.getValue
 import androidx.compose.runtime.mutableStateOf
 import androidx.compose.runtime.remember
 import androidx.compose.runtime.setValue
-import androidx.compose.ui.Alignment
 import androidx.compose.ui.Modifier
 import androidx.compose.ui.draw.clip
 import androidx.compose.ui.draw.rotate
@@ -43,15 +40,11 @@ import androidx.lifecycle.compose.LocalLifecycleOwner
 import androidx.lifecycle.repeatOnLifecycle
 import com.photomax.app.R
 import com.photomax.app.camera.Lens
-import com.photomax.app.ui.theme.Graphite
-import com.photomax.app.ui.theme.Paper
-import com.photomax.app.ui.theme.Steel
+import com.photomax.app.ui.theme.Chalk
+import com.photomax.app.ui.theme.Pewter
 import java.io.IOException
 import kotlinx.coroutines.Dispatchers
 import kotlinx.coroutines.withContext
-
-private val SideControlSize = 56.dp
-private val SideControlShape = RoundedCornerShape(12.dp)
 
 internal class Thumbnail(val uri: String, val image: ImageBitmap)
 
@@ -60,8 +53,8 @@ internal class Thumbnail(val uri: String, val image: ImageBitmap)
 internal fun LastPhotoButton(photo: Thumbnail?, onOpen: (uri: String) -> Unit, modifier: Modifier = Modifier) {
     AnimatedContent(
         targetState = photo,
-        modifier = modifier.size(SideControlSize),
-        transitionSpec = { fadeIn() + scaleIn(initialScale = 0.7f) togetherWith fadeOut() },
+        modifier = modifier.size(RoundButtonSize),
+        transitionSpec = { fadeIn() + scaleIn(initialScale = 0.6f) togetherWith fadeOut() },
         contentKey = { it?.uri },
         label = "miniatura",
     ) { shown ->
@@ -72,10 +65,10 @@ internal fun LastPhotoButton(photo: Thumbnail?, onOpen: (uri: String) -> Unit, m
                 contentScale = ContentScale.Crop,
                 modifier = Modifier
                     .fillMaxSize()
-                    .clip(SideControlShape)
+                    .clip(CircleShape)
                     .clickable(role = Role.Button) { onOpen(shown.uri) }
                     // Sin borde, una foto nocturna se pierde en el fondo negro.
-                    .border(1.dp, Steel, SideControlShape),
+                    .border(1.5.dp, Chalk.copy(alpha = 0.7f), CircleShape),
             )
         }
     }
@@ -86,7 +79,7 @@ internal fun LastPhotoButton(photo: Thumbnail?, onOpen: (uri: String) -> Unit, m
 internal fun rememberThumbnail(uri: String?): Thumbnail? {
     val resolver = LocalContext.current.contentResolver
     val lifecycleOwner = LocalLifecycleOwner.current
-    val sizePx = with(LocalDensity.current) { SideControlSize.roundToPx() }
+    val sizePx = with(LocalDensity.current) { RoundButtonSize.roundToPx() }
     var thumbnail by remember { mutableStateOf<Thumbnail?>(null) }
     LaunchedEffect(uri, sizePx, lifecycleOwner) {
         // Se repite al volver a la app, porque desde la galería se pudo borrar la foto.
@@ -112,22 +105,14 @@ private suspend fun ContentResolver.readThumbnail(uri: String, sizePx: Int): Thu
 @Composable
 internal fun LensSwitchButton(lens: Lens, enabled: Boolean, onClick: () -> Unit, modifier: Modifier = Modifier) {
     val turn by animateFloatAsState(if (lens == Lens.BACK) 0f else 180f, label = "giro")
-    val tint by animateColorAsState(if (enabled) Paper else Steel, label = "color")
-    Box(
-        modifier = modifier
-            .size(SideControlSize)
-            .clip(SideControlShape)
-            .background(Graphite)
-            .clickable(enabled = enabled, role = Role.Button, onClick = onClick),
-        contentAlignment = Alignment.Center,
-    ) {
+    val tint by animateColorAsState(if (enabled) Chalk else Pewter, label = "color")
+    val description = stringResource(if (lens == Lens.BACK) R.string.switch_to_front else R.string.switch_to_back)
+    RoundButton(onClick, description, modifier, enabled) {
         Icon(
             painter = painterResource(R.drawable.ic_switch_camera),
-            contentDescription = stringResource(
-                if (lens == Lens.BACK) R.string.switch_to_front else R.string.switch_to_back,
-            ),
+            contentDescription = null,
             tint = tint,
-            modifier = Modifier.size(32.dp).rotate(turn),
+            modifier = Modifier.size(28.dp).rotate(turn),
         )
     }
 }

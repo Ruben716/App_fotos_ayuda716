@@ -2,10 +2,17 @@ package com.photomax.app.camera
 
 import android.content.ContentValues
 import android.content.Context
+import android.hardware.camera2.CameraCaptureSession
+import android.hardware.camera2.CaptureRequest
+import android.hardware.camera2.TotalCaptureResult
 import android.net.Uri
 import android.os.Environment
+import android.os.SystemClock
 import android.provider.MediaStore
 import android.util.Log
+import androidx.camera.camera2.interop.camera2Interop
+import androidx.camera.camera2.interop.cameraCharacteristics
+import androidx.camera.core.Camera
 import androidx.camera.core.CameraInfo
 import androidx.camera.core.CameraSelector
 import androidx.camera.core.CameraState
@@ -25,15 +32,16 @@ import androidx.lifecycle.Lifecycle
 import androidx.lifecycle.LifecycleOwner
 import androidx.lifecycle.Observer
 import kotlinx.coroutines.CancellationException
+import kotlinx.coroutines.CompletableDeferred
 import kotlinx.coroutines.Dispatchers
 import kotlinx.coroutines.NonCancellable
 import kotlinx.coroutines.asExecutor
-import kotlinx.coroutines.awaitCancellation
 import kotlinx.coroutines.currentCoroutineContext
 import kotlinx.coroutines.ensureActive
 import kotlinx.coroutines.flow.MutableStateFlow
 import kotlinx.coroutines.flow.StateFlow
 import kotlinx.coroutines.flow.asStateFlow
+import kotlinx.coroutines.flow.combine
 import kotlinx.coroutines.flow.first
 import kotlinx.coroutines.sync.Mutex
 import kotlinx.coroutines.sync.withLock
@@ -41,9 +49,10 @@ import kotlinx.coroutines.withContext
 import java.time.Instant
 import java.time.ZoneId
 
-/** Implementación de [CameraEngine] con CameraX. */
+/** Implementación de [CameraEngine] con CameraX. Su estado solo se toca en el hilo principal. */
 class CameraXEngine(context: Context) : CameraEngine {
     private val appContext = context.applicationContext
+    private val mainExecutor = Dispatchers.Main.immediate.asExecutor()
 
     private val _surfaceRequest = MutableStateFlow<SurfaceRequest?>(null)
     override val surfaceRequest: StateFlow<SurfaceRequest?> = _surfaceRequest.asStateFlow()
@@ -54,21 +63,36 @@ class CameraXEngine(context: Context) : CameraEngine {
     private val _zoomRatio = MutableStateFlow(1f)
     override val zoomRatio: StateFlow<Float> = _zoomRatio.asStateFlow()
 
+    private val _readings = MutableStateFlow(CameraReadings())
+    override val readings: StateFlow<CameraReadings> = _readings.asStateFlow()
+
+    override val histogram: StateFlow<Histogram?> = MutableStateFlow(null)
+
     // Una sesión nueva espera a que la anterior termine de limpiar; si no, esta borraría lo que ya publicó la nueva.
     private val sessionLock = Mutex()
+    private val photoLock = Mutex()
 
-    /** Null cuando no hay sesión abierta. Solo se toca en el hilo principal. */
-    private var imageCapture: ImageCapture? = null
+    /** `null` cuando no hay ninguna cámara abierta. */
+    private var session: Session? = null
 
-    override suspend fun availableLenses(): Set<Lens> = withContext(Dispatchers.Main.immediate) {
+    private var settings = CaptureSettings()
+
+    override fun applySettings(settings: CaptureSettings) {
+        this.settings = settings
+        session?.applySettings()
+    }
+
+    override fun applyOutputs(outputs: CameraOutputs) = Unit
+
+    override suspend fun lenses(): Map<Lens, LensCapabilities> = withContext(Dispatchers.Main.immediate) {
         try {
             val provider = cameraProvider()
-            Lens.entries.filter { provider.hasCamera(it.selector) }.toSet()
+            Lens.entries.filter { provider.hasCamera(it.selector) }.associateWith { provider.capabilities(it) }
         } catch (e: CancellationException) {
             throw e
         } catch (e: Exception) {
             Log.e(TAG, "No se pudo consultar qué cámaras hay", e)
-            emptySet()
+            emptyMap()
         }
     }
 
@@ -92,7 +116,7 @@ class CameraXEngine(context: Context) : CameraEngine {
         try {
             val provider = cameraProvider()
             if (!provider.hasCamera(lens.selector)) return CameraProblem.NO_CAMERA
-            holdSession(provider, owner, lens)
+            Session(provider, owner, lens).hold()
         } catch (e: CancellationException) {
             throw e
         } catch (e: Exception) {
@@ -101,61 +125,188 @@ class CameraXEngine(context: Context) : CameraEngine {
         }
     }
 
-    private suspend fun holdSession(provider: ProcessCameraProvider, owner: LifecycleOwner, lens: Lens): Nothing {
-        val preview = newPreview()
-        val capture = newImageCapture()
-        val session = SessionConfig.Builder(preview, capture)
-            // La actividad está fija en vertical: la rotación de la foto tiene que salir del sensor de movimiento.
-            .setAutoRotationEnabled(true)
-            .build()
-        try {
-            val camera = provider.bindToLifecycle(owner, lens.selector, session)
-            imageCapture = capture
-            publishState(camera.cameraInfo)
-        } finally {
-            imageCapture = null
-            provider.unbind(session)
-            _surfaceRequest.value = null
-            _zoomRatio.value = 1f
-        }
-    }
-
-    /** Pasa a los flujos lo que informa CameraX, hasta la cancelación. */
-    private suspend fun publishState(cameraInfo: CameraInfo): Nothing {
-        val cameraState = cameraInfo.cameraState
-        val zoomState = cameraInfo.zoomState
-        // Al suscribirse, LiveData entrega en el acto el último valor que tenía. Es de la sesión anterior y puede decir
-        // que la cámara está abierta, porque el cierre todavía va en camino: no cuenta.
-        var subscribed = false
-        val stateObserver = Observer<CameraState> { if (subscribed) onCameraState(it) }
-        val zoomObserver = Observer<ZoomState> { _zoomRatio.value = it.zoomRatio }
-        // Con observe(owner) no llegaría el cierre al pasar a segundo plano, porque el dueño ya estaría detenido.
-        cameraState.observeForever(stateObserver)
-        zoomState.observeForever(zoomObserver)
-        subscribed = true
-        try {
-            awaitCancellation()
-        } finally {
-            cameraState.removeObserver(stateObserver)
-            zoomState.removeObserver(zoomObserver)
-        }
-    }
-
-    private fun onCameraState(state: CameraState) {
-        val newStatus = cameraStatus(state, _status.value)
-        // CameraX repite el mismo error en cada reintento; basta con registrarlo una vez.
-        if (newStatus is CameraStatus.Unavailable && newStatus != _status.value) {
-            Log.e(TAG, "Cámara no disponible: ${newStatus.problem}, $state", state.error?.cause)
-        }
-        _status.value = newStatus
-    }
-
     override suspend fun takePhoto(onShutter: () -> Unit): PhotoResult = withContext(Dispatchers.Main.immediate) {
-        // Sin la cámara abierta, CameraX guarda el pedido hasta que vuelva: esta llamada quedaría colgada.
-        val capture = imageCapture.takeIf { _status.value == CameraStatus.Ready }
-            ?: return@withContext PhotoResult.Failed(PhotoFailure.CAMERA)
+        photoLock.withLock { session?.takePhoto(onShutter) ?: PhotoResult.Failed(PhotoFailure.CAMERA) }
+    }
+
+    /** Una cámara abierta. Lo que tiene enlazado puede cambiar varias veces sin que se note desde fuera. */
+    private inner class Session(
+        private val provider: ProcessCameraProvider,
+        private val owner: LifecycleOwner,
+        private val lens: Lens,
+    ) {
+        private val capabilities = provider.capabilities(lens)
+        private val preview = newPreview()
+
+        private lateinit var camera: Camera
+        private var binding: Binding? = null
+
+        /** Falla si CameraX no acepta un enlace nuevo: el anterior ya no está y la sesión no puede seguir. */
+        private val failure = CompletableDeferred<Nothing>()
+
+        /** Los ajustes de la foto larga que se está tomando. Mientras tanto, la vista previa no sigue al dial. */
+        private var longPhoto: CaptureSettings? = null
+
+        /** Si la cámara ya midió y enfocó con lo que está enlazado. */
+        private val isSettled = MutableStateFlow(false)
+        private var firstFrameAt: Long? = null
+
+        /** Mantiene la cámara abierta hasta la cancelación. */
+        suspend fun hold(): Nothing {
+            try {
+                bind(longExposure = null)
+                session = this
+                publishState(camera.cameraInfo)
+            } finally {
+                session = null
+                binding?.let { provider.unbind(it.config) }
+                binding = null
+                _surfaceRequest.value = null
+                _zoomRatio.value = 1f
+                _readings.value = CameraReadings()
+            }
+        }
+
+        fun applySettings() {
+            val wanted = longPhoto ?: settings.supportedBy(capabilities)
+            camera.cameraControl.request(wanted.forPreview(capabilities))
+        }
+
+        suspend fun takePhoto(onShutter: () -> Unit): PhotoResult {
+            if (_status.value != CameraStatus.Ready) return PhotoResult.Failed(PhotoFailure.CAMERA)
+            val wanted = settings.supportedBy(capabilities)
+            if (wanted != wanted.forPreview(capabilities)) {
+                longPhoto = wanted.fixedAt(_readings.value, capabilities)
+                applySettings()
+            }
+            try {
+                val capture = prepareCapture(longPhoto?.exposure) ?: return PhotoResult.Failed(PhotoFailure.CAMERA)
+                return savePhoto(capture, onShutter)
+            } finally {
+                if (longPhoto != null) {
+                    longPhoto = null
+                    if (session === this) applySettings()
+                }
+            }
+        }
+
+        /** Deja la cámara lista para una foto con esa exposición; `null` si mientras tanto dejó de estar disponible. */
+        private suspend fun prepareCapture(longExposure: Exposure?): ImageCapture? {
+            if (binding?.longExposure != longExposure) {
+                try {
+                    bind(longExposure)
+                } catch (e: RuntimeException) {
+                    failure.completeExceptionally(e)
+                    return null
+                }
+            }
+            combine(_status, isSettled) { status, settled -> settled || status != CameraStatus.Ready }.first { it }
+            // Sin la cámara abierta, CameraX guardaría el pedido hasta que vuelva y la foto quedaría colgada.
+            return binding?.capture.takeIf { _status.value == CameraStatus.Ready }
+        }
+
+        /** Enlaza un `ImageCapture` nuevo en lugar del que hubiera, con la misma vista previa. */
+        private fun bind(longExposure: Exposure?) {
+            val capture = newImageCapture(longExposure)
+            // El sensor de movimiento tarda en dar la primera orientación: mientras tanto vale la que ya se sabía.
+            binding?.let { capture.targetRotation = it.capture.targetRotation }
+            val frames = FrameListener()
+            val config = SessionConfig.Builder(preview, capture)
+                // La actividad está fija en vertical: la rotación de la foto tiene que salir del sensor de movimiento.
+                .setAutoRotationEnabled(true)
+                .camera2Interop { repeatingCaptureCallback = frames }
+                .build()
+            val zoom = _zoomRatio.value
+            binding = Binding(config, capture, longExposure, frames)
+            unsettle()
+            camera = provider.bindToLifecycle(owner, lens.selector, config)
+            // CameraX vuelve a 1 al enlazar y puede traer los ajustes de una sesión anterior con esta misma cámara.
+            camera.cameraControl.setZoomRatio(zoom)
+            applySettings()
+        }
+
+        private fun unsettle() {
+            isSettled.value = false
+            firstFrameAt = null
+        }
+
+        /** Pasa a los flujos lo que informa CameraX, hasta la cancelación o el primer fallo al enlazar. */
+        private suspend fun publishState(cameraInfo: CameraInfo): Nothing {
+            val cameraState = cameraInfo.cameraState
+            val zoomState = cameraInfo.zoomState
+            // Al suscribirse, LiveData entrega en el acto el último valor que tenía. Es de la sesión anterior y puede
+            // decir que la cámara está abierta, porque el cierre todavía va en camino: no cuenta.
+            var subscribed = false
+            val stateObserver = Observer<CameraState> { if (subscribed) onCameraState(it) }
+            val zoomObserver = Observer<ZoomState> { _zoomRatio.value = it.zoomRatio }
+            // Con observe(owner) no llegaría el cierre al pasar a segundo plano, porque el dueño ya estaría detenido.
+            cameraState.observeForever(stateObserver)
+            zoomState.observeForever(zoomObserver)
+            subscribed = true
+            try {
+                failure.await()
+            } finally {
+                cameraState.removeObserver(stateObserver)
+                zoomState.removeObserver(zoomObserver)
+            }
+        }
+
+        private fun onCameraState(state: CameraState) {
+            val newStatus = cameraStatus(state, _status.value)
+            if (newStatus == CameraStatus.Starting) {
+                val isVisible = owner.lifecycle.currentState.isAtLeast(Lifecycle.State.STARTED)
+                // Al reenlazar, CameraX cierra la cámara y la abre otra vez: no es una pausa que haya que mostrar.
+                if (_status.value == CameraStatus.Ready && !isSettled.value && isVisible) return
+                unsettle()
+            }
+            // CameraX repite el mismo error en cada reintento; basta con registrarlo una vez.
+            if (newStatus is CameraStatus.Unavailable && newStatus != _status.value) {
+                Log.e(TAG, "Cámara no disponible: ${newStatus.problem}, $state", state.error?.cause)
+            }
+            // Al volver a abrir, CameraX repone los ajustes que había al cerrar, aunque hayan cambiado desde entonces.
+            if (newStatus == CameraStatus.Ready) applySettings()
+            _status.value = newStatus
+        }
+
+        private fun onFrame(readings: CameraReadings, hasSettled: Boolean) {
+            _readings.value = readings
+            if (isSettled.value) return
+            val now = SystemClock.elapsedRealtime()
+            val waitingSince = firstFrameAt ?: now.also { firstFrameAt = it }
+            isSettled.value = hasSettled || now - waitingSince >= SETTLE_LIMIT_MILLIS
+        }
+
+        /** Mira los cuadros en el hilo de la cámara, para no despertar al principal con cada uno. */
+        private inner class FrameListener : CameraCaptureSession.CaptureCallback() {
+            private var lastReadingAt = 0L
+
+            override fun onCaptureCompleted(
+                session: CameraCaptureSession,
+                request: CaptureRequest,
+                result: TotalCaptureResult,
+            ) {
+                val now = SystemClock.elapsedRealtime()
+                if (now - lastReadingAt < READINGS_INTERVAL_MILLIS) return
+                lastReadingAt = now
+                val readings = result.toReadings()
+                val hasSettled = result.isSettled()
+                // Los últimos cuadros de lo que se acaba de soltar llegan tarde: ya no cuentan.
+                mainExecutor.execute { if (binding?.frames === this) onFrame(readings, hasSettled) }
+            }
+        }
+    }
+
+    private class Binding(
+        val config: SessionConfig,
+        val capture: ImageCapture,
+        /** La exposición de la foto, si la vista previa no puede llevar la misma. */
+        val longExposure: Exposure?,
+        val frames: CameraCaptureSession.CaptureCallback,
+    )
+
+    private suspend fun savePhoto(capture: ImageCapture, onShutter: () -> Unit): PhotoResult {
         val fileName = photoFileName(Instant.now(), ZoneId.systemDefault())
-        try {
+        return try {
             val saved = capture.takePicture(outputOptions(fileName), onCaptureStarted = onShutter)
             PhotoResult.Saved(checkNotNull(saved.savedUri).toString())
         } catch (e: ImageCaptureException) {
@@ -197,19 +348,20 @@ class CameraXEngine(context: Context) : CameraEngine {
             .build()
         return Preview.Builder().setResolutionSelector(fourThree).build().apply {
             // El ejecutor por defecto encola la entrega, y el pedido podría llegar con la sesión ya cerrada.
-            setSurfaceProvider(Dispatchers.Main.immediate.asExecutor()) { _surfaceRequest.value = it }
+            setSurfaceProvider(mainExecutor) { _surfaceRequest.value = it }
         }
     }
 
-    private fun newImageCapture(): ImageCapture {
+    private fun newImageCapture(longExposure: Exposure?): ImageCapture {
         val largestFourThree = ResolutionSelector.Builder()
             .setAspectRatioStrategy(AspectRatioStrategy.RATIO_4_3_FALLBACK_AUTO_STRATEGY)
             .setResolutionStrategy(ResolutionStrategy.HIGHEST_AVAILABLE_STRATEGY)
             .build()
-        return ImageCapture.Builder()
+        val builder = ImageCapture.Builder()
             .setCaptureMode(ImageCapture.CAPTURE_MODE_MAXIMIZE_QUALITY)
             .setResolutionSelector(largestFourThree)
-            .build()
+        longExposure?.let(builder::expose)
+        return builder.build()
     }
 
     private suspend fun cameraProvider(): ProcessCameraProvider {
@@ -218,6 +370,9 @@ class CameraXEngine(context: Context) : CameraEngine {
         currentCoroutineContext().ensureActive()
         return provider
     }
+
+    private fun ProcessCameraProvider.capabilities(lens: Lens): LensCapabilities =
+        getCameraInfo(lens.selector).cameraCharacteristics.traits().toCapabilities()
 
     /** Suspende hasta que la app deje de verse y vuelva. */
     private suspend fun Lifecycle.awaitReturn() {
@@ -235,5 +390,10 @@ class CameraXEngine(context: Context) : CameraEngine {
         const val TAG = "CameraXEngine"
         val PHOTOS: Uri = MediaStore.Images.Media.getContentUri(MediaStore.VOLUME_EXTERNAL_PRIMARY)
         val PHOTO_FOLDER = "${Environment.DIRECTORY_PICTURES}/Photomax/"
+
+        const val READINGS_INTERVAL_MILLIS = 100L
+
+        /** Lo mismo que espera CameraX a que la cámara mida antes de una foto. */
+        const val SETTLE_LIMIT_MILLIS = 1_000L
     }
 }

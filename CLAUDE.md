@@ -64,13 +64,33 @@ Gradle 9.9.4, CameraX 1.7.0, Compose BOM 2026.12.00, minSdk 29, targetSdk 37, co
 Un solo módulo `:app`, paquete `com.photomax.app`:
 
 - `camera/` — `CameraEngine` es el contrato; `CameraXEngine`, la única clase que usa CameraX. Sin Compose.
-- `ui/` — `CameraViewModel` (StateFlow de `CameraUiState`), pantallas en Compose y `components/`. No conoce Camera2.
+- `ui/` — `CameraViewModel` (StateFlow de `CameraUiState`) y pantallas en Compose. No conoce Camera2.
+- `ui/dial/` — Kotlin puro: qué valores tiene cada control, dónde quedan en el anillo y qué pasa al girarlo.
+- `ui/components/` — lo que se dibuja. `ScreenPlan` reparte la pantalla y `LensRing` es el dial.
 - La lógica que decide algo va en funciones puras de Kotlin con pruebas en `app/src/test`.
+- `app/src/debug/.../ScreenSamples.kt` tiene una muestra de cada pantalla en tres tamaños, para verla sin celular.
+
+## Diseño
+
+La mitad de abajo es **un lente visto de frente**: el anillo, con los valores grabados, es el único dial; el valor y el
+disparador van en el vidrio. Todas las pantallas usan el mismo lente (`LensLayout`), también la del permiso.
+
+- **El color significa «lo fijaste tú»**: blanco es Auto; ISO ámbar, obturador azul, enfoque verde, blancos rosa.
+- Letra National Park (licencia OFL en `assets/licencias`), por su trazo de grabado. Solo los estilos de `Type.kt`.
+- Dos toques en el anillo o en la pestaña vuelven a Auto; el botón AUTO va y viene. Un toque en un número va a él.
+- Lo que flota sobre la imagen lleva fondo negro o filo oscuro, para leerse con cualquier escena.
+- Todo lo que se toca mide 48 dp o más. La letra del sistema agranda los controles hasta 1,3 veces.
 
 ## Decisiones
 
-- El archivo se llama `PMX_aaaammdd_hhmmss_mmm.jpg` y va a `Pictures/Photomax/`. La selfie se guarda sin espejo.
+- El archivo se llama `PMX_aaaammdd_hhmmss_mmm` y va a `Pictures/Photomax/`. La selfie se guarda sin espejo.
 - La pantalla está fija en vertical; la orientación de la foto sale del sensor de movimiento (`setAutoRotationEnabled`).
 - Mientras `surfaceRequest` no sea nulo tiene que haber un visor en pantalla que lo atienda: CameraX espera 5 s y no
   reintenta hasta salir de la app.
 - Las opciones de una foto fija se deciden al construir `ImageCapture`; las de la vista previa, con `applyCamera2Interop`.
+- Formato, cuadrícula e histograma se recuerdan; los ajustes manuales no: la app siempre abre en Auto. Cada cámara
+  guarda los suyos mientras la app siga abierta.
+- Si el enfoque no está calibrado (`LENS_INFO_FOCUS_DISTANCE_CALIBRATION`), se muestra de 0 a 10 en vez de metros.
+- El celular no vibra al disparar, para no mover la foto.
+- La clave de depuración se crea en cada contenedor: para instalar un APK de otra sesión hay que desinstalar antes el
+  anterior. Las fotos se quedan.

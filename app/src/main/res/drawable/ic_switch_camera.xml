@@ -1,9 +1,6 @@
 <vector xmlns:android="http://schemas.android.com/apk/res/android"
     android:width="24dp" android:height="24dp" android:viewportWidth="24" android:viewportHeight="24">
-    <!-- Dos flechas que giran alrededor de la lente. -->
-    <path android:strokeColor="#FFFFFF" android:strokeWidth="1.9"
-        android:pathData="M3.92,9.37A8.5,8.5 0,0 1,18.61 6.65M20.08,14.63A8.5,8.5 0,0 1,5.39 17.35" />
-    <path android:fillColor="#FFFFFF"
-        android:pathData="M15.94,8.45L20.69,4.17L21.39,9.73zM8.06,15.55L3.31,19.83L2.61,14.27z" />
-    <path android:fillColor="#FFFFFF" android:pathData="M12,9.4a2.6,2.6 0,1 1,0 5.2a2.6,2.6 0,1 1,0 -5.2z" />
+    <path android:strokeColor="#FFFFFF" android:strokeWidth="1.9" android:strokeLineCap="round" android:strokeLineJoin="round"
+        android:pathData="M4.2,10.3A8,8 0,0 1,18.5 7.3M19.8,13.7A8,8 0,0 1,5.5 16.7M18.9,3.6v4h-4M5.1,20.4v-4h4" />
+    <path android:fillColor="#FFFFFF" android:pathData="M12,9.7a2.3,2.3 0,1 1,0 4.6a2.3,2.3 0,1 1,0 -4.6z" />
 </vector>

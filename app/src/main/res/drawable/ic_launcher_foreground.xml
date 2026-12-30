@@ -1,8 +1,12 @@
 <vector xmlns:android="http://schemas.android.com/apk/res/android"
     android:width="108dp" android:height="108dp" android:viewportWidth="108" android:viewportHeight="108">
-    <!-- Una lente hecha con marcas de regla: su altura sigue el contorno del círculo. -->
-    <path android:fillColor="#F2F7F4"
-        android:pathData="M24.65,46.5h2.7v15.1h-2.7zM30.15,35.7h2.7v36.6h-2.7zM35.65,30.5h2.7v47h-2.7zM41.15,27.4h2.7v53.2h-2.7zM46.65,25.6h2.7v56.7h-2.7z
-            M58.65,25.6h2.7v56.7h-2.7zM64.15,27.4h2.7v53.2h-2.7zM69.65,30.5h2.7v47h-2.7zM75.15,35.7h2.7v36.6h-2.7zM80.65,46.5h2.7v15.1h-2.7z" />
-    <path android:fillColor="#7DF5C6" android:pathData="M52,25h4v58h-4z" />
+    <!-- El lente de la app: el anillo con sus marcas, la que vale en color y el disparador al centro. -->
+    <path android:fillColor="#1B1C20" android:strokeColor="#5A5C63" android:strokeWidth="1.2"
+        android:pathData="M11.6,69a42.4,42.4 0,1 1,84.8 0a42.4,42.4 0,1 1,-84.8 0z" />
+    <path android:fillColor="#050506" android:pathData="M30.5,69a23.5,23.5 0,1 1,47 0a23.5,23.5 0,1 1,-47 0z" />
+    <path android:strokeColor="#F4F4F0" android:strokeWidth="3.2" android:strokeLineCap="round"
+        android:pathData="M19.74,53.75L27.05,57M27.95,42.02L33.51,47.78M39.95,34.23L42.95,41.65M68.05,34.23L65.05,41.65M80.05,42.02L74.49,47.78M88.26,53.75L80.95,57" />
+    <path android:strokeColor="#FFC24D" android:strokeWidth="5" android:strokeLineCap="round"
+        android:pathData="M54,31.5L54,40.5" />
+    <path android:fillColor="#F4F4F0" android:pathData="M39.5,69a14.5,14.5 0,1 1,29 0a14.5,14.5 0,1 1,-29 0z" />
 </vector>

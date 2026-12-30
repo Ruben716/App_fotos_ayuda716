@@ -6,15 +6,16 @@ import androidx.compose.runtime.Composable
 import androidx.compose.ui.graphics.Color
 
 private val PhotomaxColors = darkColorScheme(
-    primary = Mint,
+    primary = Chalk,
     onPrimary = Color.Black,
     background = Color.Black,
-    onBackground = Paper,
+    onBackground = Chalk,
     surface = Color.Black,
-    onSurface = Paper,
-    onSurfaceVariant = Ash,
-    outline = Steel,
-    error = Amber,
+    onSurface = Chalk,
+    onSurfaceVariant = Fog,
+    surfaceContainer = RaisedBarrel,
+    outline = Pewter,
+    error = Coral,
     onError = Color.Black,
 )
 

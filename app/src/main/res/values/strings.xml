@@ -15,9 +15,55 @@
     <string name="focus_done">Enfocado</string>
     <string name="focus_missed">No se pudo enfocar</string>
 
-    <!-- Avisos temporales -->
+    <!-- Ajustes -->
+    <string name="iso">ISO</string>
+    <string name="shutter_speed">Obturador</string>
+    <string name="focus">Enfoque</string>
+    <string name="white_balance_short">Blancos</string>
+    <string name="white_balance">Balance de blancos</string>
+    <string name="auto">Auto</string>
+    <string name="auto_chip">AUTO</string>
+    <!-- Lector de pantalla. 1: el ajuste, 2: su valor -->
+    <string name="control_auto">%1$s, automático, %2$s</string>
+    <string name="control_manual">%1$s, manual, %2$s</string>
+    <!-- Lector de pantalla: interruptor. 1: el ajuste -->
+    <string name="auto_of">%1$s en automático</string>
+
+    <!-- Luces del balance de blancos -->
+    <string name="light_incandescent">Bombilla</string>
+    <string name="light_warm_fluorescent">Tubo cálido</string>
+    <string name="light_fluorescent">Tubo</string>
+    <string name="light_daylight">Sol</string>
+    <string name="light_cloudy">Nublado</string>
+    <string name="light_shade">Sombra</string>
+    <string name="light_twilight">Atardecer</string>
+
+    <!-- Formato de las fotos -->
+    <string name="format_button">Formato: %1$s</string>
+    <string name="format_jpeg">JPEG</string>
+    <string name="format_raw">RAW</string>
+    <string name="format_raw_jpeg">RAW + JPEG</string>
+    <string name="format_jpeg_detail">Lista para compartir</string>
+    <string name="format_raw_detail">Negativo digital, para editar</string>
+    <string name="format_raw_jpeg_detail">Las dos a la vez</string>
+    <string name="format_jpeg_badge">JPG</string>
+    <string name="format_raw_badge">RAW</string>
+    <string name="format_raw_jpeg_badge">RAW\n+JPG</string>
+
+    <!-- Ayudas sobre la imagen -->
+    <string name="aids_button">Ayudas</string>
+    <string name="grid">Cuadrícula</string>
+    <string name="histogram">Histograma</string>
+    <string name="histogram_not_with_format">Tu celular no lo permite con este formato</string>
+    <string name="histogram_never">Tu celular no lo permite con esta cámara</string>
+
+    <!-- Avisos sobre la imagen -->
+    <string name="how_to_turn">Gira el anillo para fijar un valor. Con dos toques vuelve a Auto.</string>
     <string name="capture_failed">No se pudo tomar la foto. Inténtalo de nuevo.</string>
     <string name="storage_failed">No se pudo guardar la foto. Revisa si queda espacio en el celular.</string>
+    <string name="exposure_fixed_together">ISO y obturador se fijan juntos: esta cámara no permite uno solo.</string>
+    <string name="hold_still">No muevas el celular</string>
+    <string name="preview_darker">La foto saldrá más clara que la vista previa</string>
     <string name="open_photo_failed">No se pudo abrir la foto</string>
 
     <!-- La cámara no está disponible -->

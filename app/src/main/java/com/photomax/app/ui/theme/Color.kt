@@ -2,26 +2,26 @@ package com.photomax.app.ui.theme
 
 import androidx.compose.ui.graphics.Color
 
-/** Acento: lo que se toca y lo que salió bien. */
-internal val Mint = Color(0xFF7DF5C6)
-
-/** El acento bajo el dedo. */
-internal val PressedMint = Color(0xFF4FCB9B)
-
-/** El acento en reposo, para fondos que esperan. */
-internal val DeepMint = Color(0xFF10382B)
-
-/** Texto principal, casi blanco. */
-internal val Paper = Color(0xFFF2F7F4)
+/** Texto e iconos: lo que está en manos de la cámara se lee en blanco. */
+internal val Chalk = Color(0xFFF4F4F0)
 
 /** Texto secundario. */
-internal val Ash = Color(0xFFB9C5BF)
+internal val Fog = Color(0xFFB4B5B1)
 
-/** Controles no disponibles y bordes. */
-internal val Steel = Color(0xFF65716C)
+/** Botones y pestaña elegida, apenas separados del negro. */
+internal val Barrel = Color(0xFF1D1E21)
 
-/** Superficies apenas separadas del fondo negro. */
-internal val Graphite = Color(0xFF141917)
+/** Superficies que flotan encima de lo demás. */
+internal val RaisedBarrel = Color(0xFF26272B)
+
+/** Bordes y controles que no se pueden usar. */
+internal val Pewter = Color(0xFF6E7072)
 
 /** Algo salió mal. */
-internal val Amber = Color(0xFFFFB95C)
+internal val Coral = Color(0xFFFF8E78)
+
+// Un color por control, como los grabados de un lente. Solo aparece en lo que la persona fijó.
+internal val EngravedAmber = Color(0xFFFFC24D)
+internal val EngravedBlue = Color(0xFF74C7FF)
+internal val EngravedGreen = Color(0xFF8FE3A1)
+internal val EngravedPink = Color(0xFFFFA3C4)

@@ -6,7 +6,7 @@ import androidx.compose.animation.fadeIn
 import androidx.compose.animation.fadeOut
 import androidx.compose.foundation.background
 import androidx.compose.foundation.layout.padding
-import androidx.compose.foundation.shape.RoundedCornerShape
+import androidx.compose.foundation.shape.CircleShape
 import androidx.compose.material3.MaterialTheme
 import androidx.compose.material3.Text
 import androidx.compose.runtime.Composable
@@ -17,8 +17,11 @@ import androidx.compose.ui.semantics.contentDescription
 import androidx.compose.ui.semantics.semantics
 import androidx.compose.ui.unit.dp
 import com.photomax.app.R
-import com.photomax.app.ui.theme.Paper
+import com.photomax.app.ui.theme.Chalk
 import java.util.Locale
+
+/** Fondo de lo que se lee encima de la imagen, sea cual sea la escena. */
+internal val OverlayBlack = Color.Black.copy(alpha = 0.72f)
 
 /** Valor del zoom sobre la vista previa; se retira solo al volver a 1. */
 @Composable
@@ -34,13 +37,13 @@ internal fun ZoomLabel(zoomRatio: Float, modifier: Modifier = Modifier) {
         val description = stringResource(R.string.zoom_description, zoom)
         Text(
             text = "$zoom×",
-            color = Paper,
-            style = MaterialTheme.typography.displaySmall,
+            color = Chalk,
+            style = MaterialTheme.typography.titleLarge,
             maxLines = 1,
             modifier = Modifier
                 .semantics { contentDescription = description }
-                .background(Color.Black, RoundedCornerShape(12.dp))
-                .padding(horizontal = 16.dp, vertical = 4.dp),
+                .background(OverlayBlack, CircleShape)
+                .padding(horizontal = 18.dp, vertical = 5.dp),
         )
     }
 }

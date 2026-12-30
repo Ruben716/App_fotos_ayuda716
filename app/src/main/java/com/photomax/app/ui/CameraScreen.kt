@@ -6,16 +6,25 @@ import android.content.Intent
 import android.widget.Toast
 import androidx.camera.compose.CameraXViewfinder
 import androidx.camera.core.SurfaceRequest
+import androidx.compose.animation.AnimatedVisibility
 import androidx.compose.animation.Crossfade
 import androidx.compose.animation.core.animateFloatAsState
 import androidx.compose.animation.core.tween
-import androidx.compose.foundation.Canvas
+import androidx.compose.animation.fadeIn
+import androidx.compose.animation.fadeOut
+import androidx.compose.foundation.layout.Arrangement
 import androidx.compose.foundation.layout.Box
 import androidx.compose.foundation.layout.BoxScope
 import androidx.compose.foundation.layout.Column
+import androidx.compose.foundation.layout.PaddingValues
 import androidx.compose.foundation.layout.Spacer
+import androidx.compose.foundation.layout.WindowInsets
+import androidx.compose.foundation.layout.asPaddingValues
 import androidx.compose.foundation.layout.fillMaxSize
+import androidx.compose.foundation.layout.height
 import androidx.compose.foundation.layout.padding
+import androidx.compose.foundation.layout.size
+import androidx.compose.foundation.layout.systemBars
 import androidx.compose.runtime.Composable
 import androidx.compose.runtime.LaunchedEffect
 import androidx.compose.runtime.getValue
@@ -25,7 +34,8 @@ import androidx.compose.runtime.setValue
 import androidx.compose.ui.Alignment
 import androidx.compose.ui.Modifier
 import androidx.compose.ui.draw.drawBehind
-import androidx.compose.ui.geometry.Offset
+import androidx.compose.ui.graphics.Color
+import androidx.compose.ui.keepScreenOn
 import androidx.compose.ui.platform.LocalContext
 import androidx.compose.ui.res.stringResource
 import androidx.compose.ui.semantics.contentDescription
@@ -35,72 +45,115 @@ import androidx.core.net.toUri
 import androidx.lifecycle.compose.LocalLifecycleOwner
 import androidx.lifecycle.compose.collectAsStateWithLifecycle
 import com.photomax.app.R
-import com.photomax.app.camera.CameraProblem
 import com.photomax.app.camera.CameraStatus
+import com.photomax.app.camera.Histogram
 import com.photomax.app.camera.Lens
+import com.photomax.app.camera.PhotoFormat
+import com.photomax.app.ui.components.AidsMenu
+import com.photomax.app.ui.components.AutoChipHeight
+import com.photomax.app.ui.components.ControlTabs
 import com.photomax.app.ui.components.FocusMark
-import com.photomax.app.ui.components.FocusPhase
 import com.photomax.app.ui.components.FocusTouch
+import com.photomax.app.ui.components.FormatMenu
+import com.photomax.app.ui.components.HistogramPanel
 import com.photomax.app.ui.components.LastPhotoButton
+import com.photomax.app.ui.components.LensDeckScope
+import com.photomax.app.ui.components.LensLayout
+import com.photomax.app.ui.components.LensRing
 import com.photomax.app.ui.components.LensSwitchButton
-import com.photomax.app.ui.components.PreviewScreen
+import com.photomax.app.ui.components.MessageTimer
+import com.photomax.app.ui.components.Notice
+import com.photomax.app.ui.components.NoticeLabel
 import com.photomax.app.ui.components.ProblemExplanation
-import com.photomax.app.ui.components.ScreenFrame
-import com.photomax.app.ui.components.ScreenPreviews
+import com.photomax.app.ui.components.Readout
 import com.photomax.app.ui.components.ShutterBlink
 import com.photomax.app.ui.components.ShutterButton
-import com.photomax.app.ui.components.TemporaryMessage
+import com.photomax.app.ui.components.ThirdsGrid
 import com.photomax.app.ui.components.Thumbnail
 import com.photomax.app.ui.components.ZoomLabel
 import com.photomax.app.ui.components.after
-import com.photomax.app.ui.components.drawSampleScene
+import com.photomax.app.ui.components.notice
 import com.photomax.app.ui.components.rememberThumbnail
-import com.photomax.app.ui.components.sampleThumbnail
-import com.photomax.app.ui.theme.Graphite
+import com.photomax.app.ui.dial.Control
+
+/** Lo que la pantalla le pide al ViewModel. */
+class CameraActions(
+    val onShutter: () -> Unit = {},
+    val onSwitchLens: () -> Unit = {},
+    val onSelectControl: (Control) -> Unit = {},
+    val onDialTurned: (Control, index: Int) -> Unit = { _, _ -> },
+    val onToggleAuto: () -> Unit = {},
+    val onBackToAuto: (Control) -> Unit = {},
+    val onFormat: (PhotoFormat) -> Unit = {},
+    val onGrid: (Boolean) -> Unit = {},
+    val onHistogram: (Boolean) -> Unit = {},
+    val onMessageShown: () -> Unit = {},
+    val onOpenPhoto: (uri: String) -> Unit = {},
+)
 
 /** Conecta el ViewModel con [CameraScreen] y mantiene viva la sesión de cámara. */
 @Composable
 fun CameraRoute(viewModel: CameraViewModel, modifier: Modifier = Modifier) {
     val state by viewModel.uiState.collectAsStateWithLifecycle()
     val surfaceRequest by viewModel.surfaceRequest.collectAsStateWithLifecycle()
+    val histogram = viewModel.histogram.collectAsStateWithLifecycle()
     val lifecycleOwner = LocalLifecycleOwner.current
     val context = LocalContext.current
+    val actions = remember(viewModel, context) {
+        CameraActions(
+            onShutter = viewModel::onShutter,
+            onSwitchLens = viewModel::onSwitchLens,
+            onSelectControl = viewModel::onSelectControl,
+            onDialTurned = viewModel::onDialTurned,
+            onToggleAuto = viewModel::onToggleAuto,
+            onBackToAuto = viewModel::onBackToAuto,
+            onFormat = viewModel::onFormat,
+            onGrid = viewModel::onGrid,
+            onHistogram = viewModel::onHistogram,
+            onMessageShown = viewModel::onMessageShown,
+            onOpenPhoto = context::openPhoto,
+        )
+    }
 
     LaunchedEffect(viewModel, lifecycleOwner) { viewModel.runCamera(lifecycleOwner) }
 
     CameraScreen(
         state = state,
-        onShutter = viewModel::onShutter,
-        onSwitchLens = viewModel::onSwitchLens,
-        onOpenLastPhoto = context::openPhoto,
-        onMessageShown = viewModel::onMessageShown,
-        modifier = modifier,
-        viewfinder = { slot -> surfaceRequest?.let { LiveViewfinder(it, slot) } },
+        histogram = { histogram.value },
+        lastPhoto = rememberThumbnail(state.lastPhotoUri),
+        actions = actions,
+        // Si la pantalla se apagara sola, cortaría una exposición de medio minuto.
+        modifier = modifier.keepScreenOn(),
+        viewfinder = { slot ->
+            surfaceRequest?.let { LiveViewfinder(it, canFocus = state.settings.focusDiopters == null, slot) }
+        },
     )
 }
 
-/** Visor de CameraX con sus gestos: tocar enfoca y pellizcar acerca. */
+/** Visor de CameraX con sus gestos: tocar enfoca, salvo con el enfoque en manual, y pellizcar acerca. */
 @Composable
-private fun LiveViewfinder(surfaceRequest: SurfaceRequest, modifier: Modifier = Modifier) {
+private fun LiveViewfinder(surfaceRequest: SurfaceRequest, canFocus: Boolean, modifier: Modifier = Modifier) {
     // Con cada cámara llega un pedido nuevo, y la marca de la anterior ya no vale.
     var focus by remember(surfaceRequest) { mutableStateOf<FocusTouch?>(null) }
     Box(modifier) {
         CameraXViewfinder(
             surfaceRequest = surfaceRequest,
             modifier = Modifier.fillMaxSize(),
-            isTapToFocusEnabled = true,
+            isTapToFocusEnabled = canFocus,
             onTapToFocus = { point, focusState -> focus = focus.after(point, focusState) },
             isPinchToZoomEnabled = true,
         )
-        focus?.let { FocusMark(it, onFinished = { focus = null }) }
+        focus?.takeIf { canFocus }?.let { FocusMark(it, onFinished = { focus = null }) }
     }
 }
 
 private fun Context.openPhoto(uri: String) {
-    val view = Intent(Intent.ACTION_VIEW)
-        .setDataAndType(uri.toUri(), "image/jpeg")
-        .addFlags(Intent.FLAG_GRANT_READ_URI_PERMISSION)
     try {
+        val photo = uri.toUri()
+        // Puede ser un JPEG o un DNG, y cada uno se abre con una app distinta.
+        val view = Intent(Intent.ACTION_VIEW)
+            .setDataAndType(photo, contentResolver.getType(photo))
+            .addFlags(Intent.FLAG_GRANT_READ_URI_PERMISSION)
         startActivity(view)
     } catch (_: ActivityNotFoundException) {
         toastPhotoNotOpened()
@@ -115,63 +168,33 @@ private fun Context.toastPhotoNotOpened() = Toast.makeText(this, R.string.open_p
 /**
  * Pantalla de cámara sin dependencias de CameraX, para poder dibujarla en vistas previas.
  *
- * @param viewfinder ocupa el hueco 3:4 de la vista previa; [CameraRoute] pone ahí el visor real
+ * @param histogram se lee al dibujar, no al componer
+ * @param viewfinder ocupa el hueco 3:4 de la imagen; [CameraRoute] pone ahí el visor real
  */
 @Composable
-fun CameraScreen(
+internal fun CameraScreen(
     state: CameraUiState,
-    onShutter: () -> Unit,
-    onSwitchLens: () -> Unit,
-    onOpenLastPhoto: (uri: String) -> Unit,
-    onMessageShown: () -> Unit,
-    modifier: Modifier = Modifier,
-    viewfinder: @Composable (Modifier) -> Unit,
-) {
-    CameraLayout(
-        state = state,
-        lastPhoto = rememberThumbnail(state.lastPhotoUri),
-        onShutter = onShutter,
-        onSwitchLens = onSwitchLens,
-        onOpenLastPhoto = onOpenLastPhoto,
-        onMessageShown = onMessageShown,
-        modifier = modifier,
-        viewfinder = viewfinder,
-    )
-}
-
-@Composable
-private fun CameraLayout(
-    state: CameraUiState,
+    histogram: () -> Histogram?,
     lastPhoto: Thumbnail?,
-    onShutter: () -> Unit,
-    onSwitchLens: () -> Unit,
-    onOpenLastPhoto: (uri: String) -> Unit,
-    onMessageShown: () -> Unit,
+    actions: CameraActions,
     modifier: Modifier = Modifier,
+    systemBars: PaddingValues = WindowInsets.systemBars.asPaddingValues(),
     viewfinder: @Composable (Modifier) -> Unit,
 ) {
-    ScreenFrame(
+    MessageTimer(state.message, actions.onMessageShown)
+    LensLayout(
+        systemBars = systemBars,
         modifier = modifier,
-        image = { ViewfinderLayers(state, onMessageShown, viewfinder) },
-        controls = {
-            Box(Modifier.weight(1f), contentAlignment = Alignment.Center) {
-                LastPhotoButton(lastPhoto, onOpenLastPhoto)
-            }
-            ShutterButton(enabled = state.canShoot, isCapturing = state.isCapturing, onClick = onShutter)
-            Box(Modifier.weight(1f), contentAlignment = Alignment.Center) {
-                if (state.canSwitchLens) {
-                    LensSwitchButton(state.lens, enabled = !state.isCapturing, onClick = onSwitchLens)
-                }
-            }
-        },
+        image = { ImageLayers(state, histogram, viewfinder) },
+        deck = { CameraDeck(state, lastPhoto, actions) },
     )
 }
 
 /** La vista previa y todo lo que se dibuja encima. */
 @Composable
-private fun BoxScope.ViewfinderLayers(
+private fun BoxScope.ImageLayers(
     state: CameraUiState,
-    onMessageShown: () -> Unit,
+    histogram: () -> Histogram?,
     viewfinder: @Composable (Modifier) -> Unit,
 ) {
     val isReady = state.status == CameraStatus.Ready
@@ -183,56 +206,103 @@ private fun BoxScope.ViewfinderLayers(
 
     // Sin cámara lista queda congelada la última imagen, o la de la otra cámara: se tapa con un fundido.
     val cover by animateFloatAsState(if (isReady) 0f else 1f, tween(200), label = "tapa")
-    Spacer(Modifier.fillMaxSize().drawBehind { drawRect(Graphite, alpha = cover) })
-
+    Spacer(Modifier.fillMaxSize().drawBehind { drawRect(Color.Black, alpha = cover) })
     ShutterBlink(state.shutterTicks, Modifier.fillMaxSize())
-    ZoomLabel(if (isReady) state.zoomRatio else 1f, Modifier.align(Alignment.BottomCenter).padding(bottom = 16.dp))
-    Column(Modifier.fillMaxSize()) {
-        TemporaryMessage(state.message, onMessageShown)
-        Crossfade((state.status as? CameraStatus.Unavailable)?.problem, label = "problema") { problem ->
-            if (problem != null) ProblemExplanation(problem)
-        }
+
+    AnimatedVisibility(isReady && state.choices.grid, enter = fadeIn(), exit = fadeOut()) {
+        ThirdsGrid(Modifier.fillMaxSize())
+    }
+    AnimatedVisibility(isReady && state.outputs.histogram, enter = fadeIn(), exit = fadeOut()) {
+        HistogramPanel(histogram, Modifier.padding(12.dp))
+    }
+    Column(
+        modifier = Modifier.align(Alignment.BottomCenter).padding(12.dp),
+        verticalArrangement = Arrangement.spacedBy(8.dp),
+        horizontalAlignment = Alignment.CenterHorizontally,
+    ) {
+        NoticeLabel(state.notice)
+        ZoomLabel(if (isReady) state.zoomRatio else 1f)
+    }
+    Crossfade((state.status as? CameraStatus.Unavailable)?.problem, label = "problema") { problem ->
+        if (problem != null) ProblemExplanation(problem)
     }
 }
 
-private val ReadyState = CameraUiState(status = CameraStatus.Ready, canSwitchLens = true)
-
-@ScreenPreviews
-@Composable
-private fun ReadyPreview() = CameraPreview(ReadyState, lastPhoto = null)
-
-@ScreenPreviews
-@Composable
-private fun CapturingPreview() = CameraPreview(ReadyState.copy(isCapturing = true))
-
-@ScreenPreviews
-@Composable
-private fun ZoomAndFocusPreview() = CameraPreview(ReadyState.copy(zoomRatio = 2.4f), FocusPhase.FOCUSED)
-
-@ScreenPreviews
-@Composable
-private fun StartingPreview() = CameraPreview(ReadyState.copy(status = CameraStatus.Starting))
-
-@ScreenPreviews
-@Composable
-private fun InUsePreview() =
-    CameraPreview(ReadyState.copy(status = CameraStatus.Unavailable(CameraProblem.IN_USE)), lastPhoto = null)
-
-@ScreenPreviews
-@Composable
-private fun MessagePreview() =
-    CameraPreview(ReadyState.copy(zoomRatio = 0.6f, message = CameraMessage.STORAGE_FAILED), FocusPhase.MISSED)
-
-@Composable
-private fun CameraPreview(
-    state: CameraUiState,
-    focus: FocusPhase? = null,
-    lastPhoto: Thumbnail? = remember { sampleThumbnail() },
-) = PreviewScreen {
-    CameraLayout(state, lastPhoto, onShutter = {}, onSwitchLens = {}, onOpenLastPhoto = {}, onMessageShown = {}) { slot ->
-        Box(slot) {
-            Canvas(Modifier.fillMaxSize()) { drawSampleScene() }
-            focus?.let { FocusMark(FocusTouch(Offset(480f, 700f), it), onFinished = {}) }
-        }
+/** De lo más urgente a lo que puede esperar: solo hay sitio para uno. */
+private val CameraUiState.notice: Notice?
+    get() = when {
+        longExposureMillis != null -> Notice.HOLD_STILL
+        message != null -> message.notice
+        status == CameraStatus.Ready && !isCapturing && isPreviewDarker -> Notice.PREVIEW_DARKER
+        else -> null
     }
+
+/** El lente con todo lo que lo rodea. */
+@Composable
+private fun LensDeckScope.CameraDeck(state: CameraUiState, lastPhoto: Thumbnail?, actions: CameraActions) {
+    // Sin cámara no hay nada que ajustar: quedan el lente liso y la explicación.
+    val hasCamera = state.status !is CameraStatus.Unavailable
+    val dial = state.dial.takeIf { hasCamera }
+    ControlTabs(
+        controls = if (hasCamera) state.controls else emptyList(),
+        active = dial?.control,
+        onSelect = actions.onSelectControl,
+        onBackToAuto = actions.onBackToAuto,
+        modifier = Modifier.padding(start = 8.dp, top = 6.dp, end = 8.dp).height(56.dp),
+    )
+    LensRing(
+        dial = dial,
+        ringSize = plan.ring,
+        enabled = state.canTurnDial,
+        onTurn = actions.onDialTurned,
+        onBackToAuto = actions.onBackToAuto,
+        modifier = ringSlot,
+    )
+    if (dial?.mark != null) {
+        // Entre la punta del índice y el disparador.
+        val top = plan.ring.glass - 13.dp
+        val bottom = plan.shutter / 2 + 7.dp
+        Readout(
+            dial = dial,
+            enabled = state.canTurnDial,
+            width = plan.ring.glass * 1.1f,
+            valueHeight = top - bottom - AutoChipHeight - 2.dp,
+            onToggleAuto = actions.onToggleAuto,
+            modifier = Modifier.fromLensCenter(y = -(top + bottom) / 2),
+        )
+    }
+    LastPhotoButton(lastPhoto, actions.onOpenPhoto, Modifier.fromLensCenter(x = -plan.sideButtons))
+    ShutterButton(
+        enabled = state.canShoot,
+        isCapturing = state.isCapturing,
+        longExposureMillis = state.longExposureMillis,
+        onClick = actions.onShutter,
+        modifier = Modifier.fromLensCenter().size(plan.shutter),
+    )
+    if (state.canSwitchLens) {
+        LensSwitchButton(
+            lens = state.lens,
+            enabled = !state.isCapturing,
+            onClick = actions.onSwitchLens,
+            modifier = Modifier.fromLensCenter(x = plan.sideButtons),
+        )
+    }
+    if (state.formats.size > 1) {
+        FormatMenu(
+            format = state.format,
+            formats = state.formats,
+            onChoose = actions.onFormat,
+            modifier = Modifier.align(Alignment.TopStart).padding(CornerPadding),
+        )
+    }
+    AidsMenu(
+        grid = state.choices.grid,
+        onGrid = actions.onGrid,
+        histogram = state.choices.histogram,
+        histogramAvailability = state.histogramAvailability,
+        onHistogram = actions.onHistogram,
+        modifier = Modifier.align(Alignment.TopEnd).padding(CornerPadding),
+    )
 }
+
+private val CornerPadding = PaddingValues(start = 10.dp, top = 74.dp, end = 10.dp)

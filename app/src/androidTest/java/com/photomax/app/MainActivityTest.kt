@@ -2,17 +2,22 @@ package com.photomax.app
 
 import android.Manifest
 import android.content.ContentUris
+import android.media.ExifInterface
 import android.net.Uri
 import android.os.SystemClock
 import android.provider.MediaStore
 import android.view.KeyEvent
 import androidx.annotation.StringRes
+import androidx.compose.ui.semantics.SemanticsActions
+import androidx.compose.ui.semantics.SemanticsProperties
 import androidx.compose.ui.test.SemanticsMatcher
 import androidx.compose.ui.test.assertIsEnabled
 import androidx.compose.ui.test.hasContentDescription
 import androidx.compose.ui.test.isEnabled
+import androidx.compose.ui.test.isSelectable
 import androidx.compose.ui.test.junit4.v2.createAndroidComposeRule
 import androidx.compose.ui.test.performClick
+import androidx.compose.ui.test.performSemanticsAction
 import androidx.test.ext.junit.runners.AndroidJUnit4
 import androidx.test.platform.app.InstrumentationRegistry
 import androidx.test.rule.GrantPermissionRule
@@ -85,6 +90,25 @@ class MainActivityTest {
 
         assertEquals(1, newPhotos.size)
     }
+
+    @Test
+    fun aPhotoUsesTheValueOnTheDial() {
+        waitUntilReady()
+        compose.onNode(isSelectable() and hasContentDescription(context.getString(R.string.iso), substring = true))
+            .performClick()
+        val dial = compose.onNode(SemanticsMatcher.keyIsDefined(SemanticsActions.SetProgress))
+
+        dial.performSemanticsAction(SemanticsActions.SetProgress) { assertTrue(it(0f)) }
+        compose.waitForIdle()
+        val iso = dial.fetchSemanticsNode().config[SemanticsProperties.StateDescription]
+        compose.onNode(shutter).performClick()
+        waitUntilSaved()
+
+        assertEquals(iso, newPhotos.single().readExif(ExifInterface.TAG_ISO_SPEED_RATINGS))
+    }
+
+    private fun Uri.readExif(tag: String): String? =
+        context.contentResolver.openInputStream(this)!!.use { ExifInterface(it).getAttribute(tag) }
 
     private fun button(@StringRes description: Int): SemanticsMatcher =
         hasContentDescription(context.getString(description))

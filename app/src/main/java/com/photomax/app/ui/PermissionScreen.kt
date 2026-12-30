@@ -1,8 +1,11 @@
 package com.photomax.app.ui
 
-import androidx.compose.foundation.layout.fillMaxWidth
+import androidx.compose.foundation.layout.PaddingValues
+import androidx.compose.foundation.layout.WindowInsets
+import androidx.compose.foundation.layout.asPaddingValues
 import androidx.compose.foundation.layout.heightIn
-import androidx.compose.foundation.layout.padding
+import androidx.compose.foundation.layout.systemBars
+import androidx.compose.foundation.layout.widthIn
 import androidx.compose.foundation.shape.CircleShape
 import androidx.compose.material3.Button
 import androidx.compose.material3.MaterialTheme
@@ -14,9 +17,8 @@ import androidx.compose.ui.text.style.TextAlign
 import androidx.compose.ui.unit.dp
 import com.photomax.app.R
 import com.photomax.app.ui.components.Explanation
-import com.photomax.app.ui.components.PreviewScreen
-import com.photomax.app.ui.components.ScreenFrame
-import com.photomax.app.ui.components.ScreenPreviews
+import com.photomax.app.ui.components.LensLayout
+import com.photomax.app.ui.components.LensRing
 
 /** Explica por qué hace falta la cámara cuando el permiso está negado. */
 @Composable
@@ -25,23 +27,28 @@ fun PermissionScreen(
     onRequest: () -> Unit,
     onOpenSettings: () -> Unit,
     modifier: Modifier = Modifier,
+    systemBars: PaddingValues = WindowInsets.systemBars.asPaddingValues(),
 ) {
     // Cuando el sistema ya no pregunta, pedir el permiso no haría nada: solo queda Ajustes.
     val onlySettings = permission == CameraPermission.DENIED_FOREVER
-    ScreenFrame(
+    LensLayout(
+        systemBars = systemBars,
         modifier = modifier,
         image = {
             Explanation(
                 title = stringResource(R.string.permission_title),
-                body = stringResource(R.string.permission_reason),
-                steps = if (onlySettings) stringResource(R.string.permission_steps) else null,
+                body = stringResource(if (onlySettings) R.string.permission_steps else R.string.permission_reason),
             )
         },
-        controls = {
+        deck = {
+            LensRing(dial = null, plan.ring, enabled = false, onTurn = { _, _ -> }, onBackToAuto = {}, ringSlot)
             Button(
                 onClick = if (onlySettings) onOpenSettings else onRequest,
                 shape = CircleShape,
-                modifier = Modifier.fillMaxWidth().padding(horizontal = 24.dp).heightIn(min = 72.dp),
+                modifier = Modifier
+                    .fromLensCenter(y = -plan.ring.glass / 4)
+                    .widthIn(max = plan.ring.glass * 1.75f)
+                    .heightIn(min = 60.dp),
             ) {
                 Text(
                     text = stringResource(
@@ -53,16 +60,4 @@ fun PermissionScreen(
             }
         },
     )
-}
-
-@ScreenPreviews
-@Composable
-private fun DeniedPreview() = PreviewScreen {
-    PermissionScreen(CameraPermission.DENIED, onRequest = {}, onOpenSettings = {})
-}
-
-@ScreenPreviews
-@Composable
-private fun DeniedForeverPreview() = PreviewScreen {
-    PermissionScreen(CameraPermission.DENIED_FOREVER, onRequest = {}, onOpenSettings = {})
 }
