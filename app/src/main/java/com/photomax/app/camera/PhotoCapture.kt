@@ -42,8 +42,13 @@ internal class PhotoCapture(
     private val gallery: PhotoGallery,
 ) {
     private val lastResult = MutableStateFlow<TotalCaptureResult?>(null)
+    private val imageLimitMillis = IMAGE_LIMIT_MILLIS + 2 * (longExposure?.nanos ?: 0) / 1_000_000
 
     val useCase: ImageCapture = newImageCapture(longExposure)
+
+    /** Una imagen se perdió. CameraX no avisa y la sigue esperando: para otra foto hace falta un [useCase] nuevo. */
+    var isStuck = false
+        private set
 
     /** Termina cuando están guardados todos los archivos de la foto. Si uno falla, el otro se queda. */
     suspend fun take(onShutter: () -> Unit): PhotoResult {
@@ -53,7 +58,13 @@ internal class PhotoCapture(
         try {
             val files = mutableMapOf<PhotoFile, PhotoResult>()
             repeat(if (format == PhotoFormat.RAW_JPEG) 2 else 1) {
-                images.receive().use { files[it.file] = save(it, takenAt) }
+                val image = withTimeoutOrNull(imageLimitMillis) { images.receive() }
+                if (image == null) {
+                    Log.e(TAG, "La cámara no entregó la imagen")
+                    isStuck = true
+                    return PhotoResult.Failed(PhotoFailure.CAMERA)
+                }
+                image.use { files[it.file] = save(it, takenAt) }
             }
             return files.values.firstOrNull { it is PhotoResult.Failed }
                 ?: files[PhotoFile.JPEG]
@@ -131,6 +142,9 @@ internal class PhotoCapture(
     private companion object {
         const val TAG = "PhotoCapture"
         const val RESULT_LIMIT_MILLIS = 3_000L
+
+        /** Muy por encima de lo que tarda el teléfono más lento, sin contar una exposición larga. */
+        const val IMAGE_LIMIT_MILLIS = 30_000L
     }
 }
 

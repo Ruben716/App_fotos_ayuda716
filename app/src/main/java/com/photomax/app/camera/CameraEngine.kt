@@ -1,5 +1,6 @@
 package com.photomax.app.camera
 
+import androidx.annotation.MainThread
 import androidx.camera.core.SurfaceRequest
 import androidx.lifecycle.LifecycleOwner
 import kotlinx.coroutines.flow.StateFlow
@@ -46,9 +47,11 @@ interface CameraEngine {
      *
      * Se puede llamar en cada paso del dial: si llegan más rápido de lo que la cámara los aplica, vale el último.
      */
+    @MainThread
     fun applySettings(settings: CaptureSettings)
 
     /** Cambia el formato de las fotos y el histograma, con la cámara abierta o antes de abrirla. */
+    @MainThread
     fun applyOutputs(outputs: CameraOutputs)
 
     /**

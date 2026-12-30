@@ -12,6 +12,7 @@ import androidx.camera.core.Camera
 import androidx.camera.core.CameraInfo
 import androidx.camera.core.CameraSelector
 import androidx.camera.core.CameraState
+import androidx.camera.core.ImageAnalysis
 import androidx.camera.core.Preview
 import androidx.camera.core.SessionConfig
 import androidx.camera.core.SurfaceRequest
@@ -58,7 +59,8 @@ class CameraXEngine(context: Context) : CameraEngine {
     private val _readings = MutableStateFlow(CameraReadings())
     override val readings: StateFlow<CameraReadings> = _readings.asStateFlow()
 
-    override val histogram: StateFlow<Histogram?> = MutableStateFlow(null)
+    private val _histogram = MutableStateFlow<Histogram?>(null)
+    override val histogram: StateFlow<Histogram?> = _histogram.asStateFlow()
 
     // Una sesión nueva espera a que la anterior termine de limpiar; si no, esta borraría lo que ya publicó la nueva.
     private val sessionLock = Mutex()
@@ -69,6 +71,9 @@ class CameraXEngine(context: Context) : CameraEngine {
 
     private var settings = CaptureSettings()
     private var outputs = CameraOutputs()
+
+    // Lo que declara una cámara no cambia, y probar combinaciones tarda: se le pregunta una sola vez.
+    private val capabilities = mutableMapOf<Lens, LensCapabilities>()
 
     override fun applySettings(settings: CaptureSettings) {
         this.settings = settings
@@ -85,7 +90,7 @@ class CameraXEngine(context: Context) : CameraEngine {
         try {
             val provider = cameraProvider()
             Lens.entries.filter { provider.hasCamera(it.selector) }.associateWith {
-                provider.getCameraInfo(it.selector).traits().toCapabilities()
+                capabilitiesOf(it, provider.getCameraInfo(it.selector))
             }
         } catch (e: CancellationException) {
             throw e
@@ -141,8 +146,10 @@ class CameraXEngine(context: Context) : CameraEngine {
         private val lens: Lens,
     ) {
         private val lensInfo = provider.getCameraInfo(lens.selector)
-        private val capabilities = lensInfo.traits().toCapabilities()
-        private val preview = newPreview()
+        private val capabilities = capabilitiesOf(lens, lensInfo)
+
+        // El ejecutor por defecto encola la entrega, y el pedido podría llegar con la sesión ya cerrada.
+        private val preview = newPreview().apply { setSurfaceProvider(mainExecutor) { _surfaceRequest.value = it } }
 
         private lateinit var camera: Camera
         private var binding: Binding? = null
@@ -173,6 +180,7 @@ class CameraXEngine(context: Context) : CameraEngine {
                 _surfaceRequest.value = null
                 _zoomRatio.value = 1f
                 _readings.value = CameraReadings()
+                _histogram.value = null
             }
         }
 
@@ -221,7 +229,7 @@ class CameraXEngine(context: Context) : CameraEngine {
         /** Enlaza de nuevo solo si hace falta. */
         private fun setUp(longExposure: Exposure?) {
             val wanted = Setup(outputs.supportedBy(capabilities), longExposure)
-            if (binding?.setup == wanted) return
+            if (binding?.setup == wanted && binding?.photo?.isStuck != true) return
             try {
                 bind(wanted)
             } catch (e: RuntimeException) {
@@ -234,19 +242,29 @@ class CameraXEngine(context: Context) : CameraEngine {
             val photo = PhotoCapture(setup.outputs.format, setup.longExposure, lensInfo.cameraCharacteristics, gallery)
             // El sensor de movimiento tarda en dar la primera orientación: mientras tanto vale la que ya se sabía.
             binding?.let { photo.useCase.targetRotation = it.photo.useCase.targetRotation }
+            val analysis = if (setup.outputs.histogram) newAnalysis() else null
+            if (analysis == null) _histogram.value = null
             val frames = FrameListener()
-            val config = SessionConfig.Builder(preview, photo.useCase)
+            val config = SessionConfig.Builder(listOfNotNull(preview, photo.useCase, analysis))
                 // La actividad está fija en vertical: la rotación de la foto tiene que salir del sensor de movimiento.
                 .setAutoRotationEnabled(true)
                 .camera2Interop { repeatingCaptureCallback = frames }
                 .build()
             val zoom = _zoomRatio.value
-            binding = Binding(setup, config, photo, frames)
+            binding = Binding(setup, config, photo, frames, analysis)
             lastFrame.value = null
             camera = provider.bindToLifecycle(owner, lens.selector, config)
             // CameraX vuelve a 1 al enlazar y puede traer los ajustes de una sesión anterior con esta misma cámara.
             camera.cameraControl.setZoomRatio(zoom)
             applySettings()
+        }
+
+        /** Cuenta los tonos en otro hilo; aquí solo llega el resultado. */
+        private fun newAnalysis(): ImageAnalysis = ImageAnalysis.Builder().build().apply {
+            val analyzer = HistogramAnalyzer { histogram ->
+                mainExecutor.execute { if (binding?.analysis === this) _histogram.value = histogram }
+            }
+            setAnalyzer(Dispatchers.Default.asExecutor(), analyzer)
         }
 
         /** Pasa a los flujos lo que informa CameraX, hasta la cancelación o el primer fallo al enlazar. */
@@ -318,7 +336,19 @@ class CameraXEngine(context: Context) : CameraEngine {
         val config: SessionConfig,
         val photo: PhotoCapture,
         val frames: CameraCaptureSession.CaptureCallback,
+        val analysis: ImageAnalysis?,
     )
+
+    private fun capabilitiesOf(lens: Lens, info: CameraInfo): LensCapabilities = capabilities.getOrPut(lens) {
+        val declared = info.traits().toCapabilities()
+        declared.copy(histogramFormats = declared.formats.filter { info.canAnalyzeWith(it) }.toSet())
+    }
+
+    /** Si el equipo soporta a la vez la vista previa, las fotos en [format] y el análisis. */
+    private fun CameraInfo.canAnalyzeWith(format: PhotoFormat): Boolean {
+        val photo = PhotoCapture(format, longExposure = null, cameraCharacteristics, gallery)
+        return isSessionConfigSupported(SessionConfig(newPreview(), photo.useCase, ImageAnalysis.Builder().build()))
+    }
 
     private fun newPreview(): Preview {
         // Solo la proporción: si se fija también una ResolutionStrategy, CameraX deja de limitar la vista previa al
@@ -326,10 +356,7 @@ class CameraXEngine(context: Context) : CameraEngine {
         val fourThree = ResolutionSelector.Builder()
             .setAspectRatioStrategy(AspectRatioStrategy.RATIO_4_3_FALLBACK_AUTO_STRATEGY)
             .build()
-        return Preview.Builder().setResolutionSelector(fourThree).build().apply {
-            // El ejecutor por defecto encola la entrega, y el pedido podría llegar con la sesión ya cerrada.
-            setSurfaceProvider(mainExecutor) { _surfaceRequest.value = it }
-        }
+        return Preview.Builder().setResolutionSelector(fourThree).build()
     }
 
     private suspend fun cameraProvider(): ProcessCameraProvider {

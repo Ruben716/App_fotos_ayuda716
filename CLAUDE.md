@@ -22,12 +22,16 @@ Celular de prueba: Samsung Galaxy S21 Ultra.
 Necesitan JDK 17 o superior y el SDK de Android: `ANDROID_HOME`, o `sdk.dir` en `local.properties`.
 
 ```bash
-./gradlew :app:assembleDebug            # APK en app/build/outputs/apk/debug/app-debug.apk
+./gradlew :app:assembleRelease          # el APK que se entrega: app/build/outputs/apk/release/app-release.apk
+./gradlew :app:assembleDebug            # APK para desarrollar: app/build/outputs/apk/debug/app-debug.apk
 ./gradlew :app:testDebugUnitTest        # pruebas unitarias, sin dispositivo
 ./gradlew :app:lintDebug                # los avisos cuentan como errores
 ./gradlew :app:connectedDebugAndroidTest  # pruebas con cámara: celular conectado por USB o emulador
-adb install -r app/build/outputs/apk/debug/app-debug.apk
+adb install -r app/build/outputs/apk/release/app-release.apk
 ```
+
+Para usar la app o juzgar si va fluida, siempre el de release: R8 lo deja en 3,4 MB y el anillo gira parejo; el de
+depuración pesa 42 MB y se traba. Los dos se firman con la clave de depuración de cada equipo.
 
 ### Sesión en la nube (contenedor nuevo)
 
@@ -53,6 +57,22 @@ sdk sdk install platform-tools platforms/android-37.1 build-tools/36.0.0
   ANDROID_I_WANT_MY_TCG=yes $ANDROID_HOME/emulator/emulator -avd atd30 -accel off -no-window -no-audio -no-snapshot \
     -gpu swiftshader_indirect -camera-back emulated -camera-front emulated
   ```
+  - Antes de abrir la app: `adb shell setprop debug.hwui.drawing_enabled 1` (la imagen ATD no dibuja nada) y
+    `adb shell cmd overlay disable com.android.internal.emulation.pixel_5` (le quita el recorte de pantalla del Pixel).
+  - La app depurable da ANR ahí. Las pruebas se corren en una copia del proyecto con `isDebuggable = false` en `debug`.
+  - `adb shell input` y `screencap` se cuelgan con la cámara abierta. Capturas: `adb emu screenrecord screenshot <carpeta>`;
+    toques: `event mouse <x> <y> 0 <1|0>` en la consola del emulador (puerto 5554, clave en `~/.emulator_console_auth_token`).
+  - No trae la app de Ajustes ni una galería. La cámara tarda más de 10 s en abrir o en cambiar de formato.
+
+## Estado
+
+Las cuatro fases del pedido original están hechas: base, controles manuales, RAW y ayudas. Las pruebas con cámara pasan
+en emulador, con Android 11 y 15.
+
+- Falta ver en el S21 Ultra: los rangos reales (Samsung puede acortar la exposición a otras apps), si calcula el
+  histograma con cada formato, si el enfoque viene en metros, cuánto tarda en prepararse una foto larga y cómo muestra
+  su galería un DNG.
+- Sin probar en ningún equipo, porque piden Android 16: fijar solo ISO o solo obturador, y los Kelvin.
 
 ## Versiones
 
@@ -63,7 +83,8 @@ Gradle 9.9.4, CameraX 1.7.0, Compose BOM 2026.12.00, minSdk 29, targetSdk 37, co
 
 Un solo módulo `:app`, paquete `com.photomax.app`:
 
-- `camera/` — `CameraEngine` es el contrato; `CameraXEngine`, la única clase que usa CameraX. Sin Compose.
+- `camera/` — `CameraEngine` es el contrato y `CameraXEngine` lo cumple con CameraX: `PhotoCapture` toma y guarda las
+  fotos y `HistogramAnalyzer` cuenta los tonos. Sin Compose.
 - `ui/` — `CameraViewModel` (StateFlow de `CameraUiState`) y pantallas en Compose. No conoce Camera2.
 - `ui/dial/` — Kotlin puro: qué valores tiene cada control, dónde quedan en el anillo y qué pasa al girarlo.
 - `ui/components/` — lo que se dibuja. `ScreenPlan` reparte la pantalla y `LensRing` es el dial.
@@ -93,6 +114,8 @@ disparador van en el vidrio. Todas las pantallas usan el mismo lente (`LensLayou
 - Los DNG los escribe la app con `DngCreator` (`PhotoCapture`), no CameraX: la 1.7.0 repite en todos los RAW de un mismo
   `ImageCapture` los datos del primero (`ProcessingNode.saveRawToDisk`; corregido en 1.8.0-alpha01). No subir de versión
   sin preguntar. Al pasar a una 1.8 estable se puede volver a dejarle el archivo a CameraX.
+- El histograma sale de un `ImageAnalysis` de 640x480 en YUV. Antes de ofrecerlo se pregunta por cada formato con
+  `isSessionConfigSupported`; si el equipo no puede, el menú lo dice y no se enlaza nada.
 - Formato, cuadrícula e histograma se recuerdan; los ajustes manuales no: la app siempre abre en Auto. Cada cámara
   guarda los suyos mientras la app siga abierta.
 - Si el enfoque no está calibrado (`LENS_INFO_FOCUS_DISTANCE_CALIBRATION`), se muestra de 0 a 10 en vez de metros.

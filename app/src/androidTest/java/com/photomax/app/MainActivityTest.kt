@@ -21,25 +21,40 @@ import androidx.compose.ui.test.performSemanticsAction
 import androidx.test.ext.junit.runners.AndroidJUnit4
 import androidx.test.platform.app.InstrumentationRegistry
 import androidx.test.rule.GrantPermissionRule
+import com.photomax.app.ui.PreferencesChoiceStore
+import com.photomax.app.ui.UserChoices
 import org.junit.After
 import org.junit.Assert.assertEquals
 import org.junit.Assert.assertTrue
 import org.junit.Rule
 import org.junit.Test
+import org.junit.rules.ExternalResource
 import org.junit.runner.RunWith
 
 /** La app entera, con cámara: lo que una persona ve, toca y encuentra después en la galería. */
 @RunWith(AndroidJUnit4::class)
 class MainActivityTest {
 
+    private val context = InstrumentationRegistry.getInstrumentation().targetContext
+
     // Va antes que la pantalla: si no, al abrir aparecería el diálogo del sistema.
     @get:Rule(order = 0)
     val cameraPermission: GrantPermissionRule = GrantPermissionRule.grant(Manifest.permission.CAMERA)
 
+    /** Como recién instalada: con el formato que alguien dejó elegido en este equipo, saldrían otros archivos. */
     @get:Rule(order = 1)
+    val firstUse = object : ExternalResource() {
+        private val store = PreferencesChoiceStore(context)
+        private val previous = store.load()
+
+        override fun before() = store.save(UserChoices())
+
+        override fun after() = store.save(previous)
+    }
+
+    @get:Rule(order = 2)
     val compose = createAndroidComposeRule<MainActivity>()
 
-    private val context = InstrumentationRegistry.getInstrumentation().targetContext
     private val shutter = button(R.string.shutter)
 
     private val photosBefore = savedPhotos()
