@@ -83,4 +83,4 @@ private fun LensCapabilities.isPreviewDarker(settings: CaptureSettings): Boolean
 
 private val Exposure.light: Double get() = iso.toDouble() * nanos
 
-enum class CameraMessage { HOW_TO_TURN, CAPTURE_FAILED, STORAGE_FAILED, EXPOSURE_FIXED_TOGETHER }
+enum class CameraMessage { HOW_TO_TURN, CAPTURE_FAILED, STORAGE_FAILED, EXPOSURE_FIXED_TOGETHER, FOCUS_FIXED }

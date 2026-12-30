@@ -1,7 +1,6 @@
 package com.photomax.app.camera
 
 import androidx.camera.core.CameraState
-import androidx.camera.core.ImageCapture
 
 /** Traduce el estado que informa CameraX al del contrato. [current] es el último que se publicó. */
 internal fun cameraStatus(state: CameraState, current: CameraStatus): CameraStatus {
@@ -23,7 +22,3 @@ private fun cameraProblem(errorCode: Int): CameraProblem = when (errorCode) {
     CameraState.ERROR_CAMERA_REMOVED -> CameraProblem.NO_CAMERA
     else -> CameraProblem.UNKNOWN
 }
-
-/** Traduce el código de `ImageCaptureException`: FILE_IO es el que usa CameraX cuando no puede escribir la foto. */
-internal fun photoFailure(captureError: Int): PhotoFailure =
-    if (captureError == ImageCapture.ERROR_FILE_IO) PhotoFailure.STORAGE else PhotoFailure.CAMERA

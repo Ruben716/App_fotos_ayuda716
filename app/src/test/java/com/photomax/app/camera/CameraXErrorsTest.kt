@@ -3,7 +3,6 @@ package com.photomax.app.camera
 import androidx.camera.core.CameraState
 import androidx.camera.core.CameraState.StateError
 import androidx.camera.core.CameraState.Type
-import androidx.camera.core.ImageCapture
 import org.junit.Assert.assertEquals
 import org.junit.Test
 
@@ -71,22 +70,6 @@ class CameraXErrorsTest {
                 failure(Type.PENDING_OPEN, CameraState.ERROR_CAMERA_IN_USE),
                 CameraState.create(Type.OPEN),
             ),
-        )
-    }
-
-    @Test
-    fun onlyFileErrorsAreStorageFailures() {
-        val captureErrors = listOf(
-            ImageCapture.ERROR_UNKNOWN,
-            ImageCapture.ERROR_FILE_IO,
-            ImageCapture.ERROR_CAPTURE_FAILED,
-            ImageCapture.ERROR_CAMERA_CLOSED,
-            ImageCapture.ERROR_INVALID_CAMERA,
-        )
-
-        assertEquals(
-            listOf(ImageCapture.ERROR_FILE_IO),
-            captureErrors.filter { photoFailure(it) == PhotoFailure.STORAGE },
         )
     }
 

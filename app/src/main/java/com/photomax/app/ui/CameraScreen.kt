@@ -12,6 +12,7 @@ import androidx.compose.animation.core.animateFloatAsState
 import androidx.compose.animation.core.tween
 import androidx.compose.animation.fadeIn
 import androidx.compose.animation.fadeOut
+import androidx.compose.foundation.gestures.detectTapGestures
 import androidx.compose.foundation.layout.Arrangement
 import androidx.compose.foundation.layout.Box
 import androidx.compose.foundation.layout.BoxScope
@@ -35,6 +36,7 @@ import androidx.compose.ui.Alignment
 import androidx.compose.ui.Modifier
 import androidx.compose.ui.draw.drawBehind
 import androidx.compose.ui.graphics.Color
+import androidx.compose.ui.input.pointer.pointerInput
 import androidx.compose.ui.keepScreenOn
 import androidx.compose.ui.platform.LocalContext
 import androidx.compose.ui.res.stringResource
@@ -125,25 +127,38 @@ fun CameraRoute(viewModel: CameraViewModel, modifier: Modifier = Modifier) {
         // Si la pantalla se apagara sola, cortaría una exposición de medio minuto.
         modifier = modifier.keepScreenOn(),
         viewfinder = { slot ->
-            surfaceRequest?.let { LiveViewfinder(it, canFocus = state.settings.focusDiopters == null, slot) }
+            surfaceRequest?.let {
+                LiveViewfinder(
+                    surfaceRequest = it,
+                    isFocusFixed = state.settings.focusDiopters != null,
+                    onTapWithFixedFocus = viewModel::onTapWithFixedFocus,
+                    modifier = slot,
+                )
+            }
         },
     )
 }
 
 /** Visor de CameraX con sus gestos: tocar enfoca, salvo con el enfoque en manual, y pellizcar acerca. */
 @Composable
-private fun LiveViewfinder(surfaceRequest: SurfaceRequest, canFocus: Boolean, modifier: Modifier = Modifier) {
+private fun LiveViewfinder(
+    surfaceRequest: SurfaceRequest,
+    isFocusFixed: Boolean,
+    onTapWithFixedFocus: () -> Unit,
+    modifier: Modifier = Modifier,
+) {
     // Con cada cámara llega un pedido nuevo, y la marca de la anterior ya no vale.
     var focus by remember(surfaceRequest) { mutableStateOf<FocusTouch?>(null) }
-    Box(modifier) {
+    val explainTap = Modifier.pointerInput(onTapWithFixedFocus) { detectTapGestures { onTapWithFixedFocus() } }
+    Box(if (isFocusFixed) modifier.then(explainTap) else modifier) {
         CameraXViewfinder(
             surfaceRequest = surfaceRequest,
             modifier = Modifier.fillMaxSize(),
-            isTapToFocusEnabled = canFocus,
+            isTapToFocusEnabled = !isFocusFixed,
             onTapToFocus = { point, focusState -> focus = focus.after(point, focusState) },
             isPinchToZoomEnabled = true,
         )
-        focus?.takeIf { canFocus }?.let { FocusMark(it, onFinished = { focus = null }) }
+        focus?.takeIf { !isFocusFixed }?.let { FocusMark(it, onFinished = { focus = null }) }
     }
 }
 

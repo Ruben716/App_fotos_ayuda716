@@ -51,6 +51,7 @@ internal enum class Notice(@param:StringRes val text: Int, val isFailure: Boolea
     CAPTURE_FAILED(R.string.capture_failed, isFailure = true),
     STORAGE_FAILED(R.string.storage_failed, isFailure = true),
     EXPOSURE_FIXED_TOGETHER(R.string.exposure_fixed_together),
+    FOCUS_FIXED(R.string.focus_fixed),
     HOLD_STILL(R.string.hold_still),
     PREVIEW_DARKER(R.string.preview_darker),
 }
@@ -61,6 +62,7 @@ internal val CameraMessage.notice: Notice
         CameraMessage.CAPTURE_FAILED -> Notice.CAPTURE_FAILED
         CameraMessage.STORAGE_FAILED -> Notice.STORAGE_FAILED
         CameraMessage.EXPOSURE_FIXED_TOGETHER -> Notice.EXPOSURE_FIXED_TOGETHER
+        CameraMessage.FOCUS_FIXED -> Notice.FOCUS_FIXED
     }
 
 /** Avisa con [onShown] cuando ya hubo tiempo de leer [message]. */

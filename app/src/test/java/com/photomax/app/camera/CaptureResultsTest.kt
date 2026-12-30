@@ -5,15 +5,19 @@ import org.junit.Assert.assertFalse
 import org.junit.Assert.assertTrue
 import org.junit.Test
 
-class CaptureRequestsTest {
+class CaptureResultsTest {
 
     @Test
-    fun anAutomaticCameraIsSettledWhenItHasMeasuredLightAndColor() {
-        assertTrue(isSettled(aeState = CameraMetadata.CONTROL_AE_STATE_CONVERGED))
+    fun anAutomaticCameraIsSettledOnceItHasMeasuredAndFocused() {
+        assertTrue(isSettled())
         assertTrue(isSettled(aeState = CameraMetadata.CONTROL_AE_STATE_FLASH_REQUIRED))
+        assertTrue(isSettled(afState = CameraMetadata.CONTROL_AF_STATE_PASSIVE_UNFOCUSED))
+
         assertFalse(isSettled(aeState = CameraMetadata.CONTROL_AE_STATE_INACTIVE))
         assertFalse(isSettled(aeState = CameraMetadata.CONTROL_AE_STATE_SEARCHING))
         assertFalse(isSettled(awbState = CameraMetadata.CONTROL_AWB_STATE_SEARCHING))
+        assertFalse(isSettled(afState = CameraMetadata.CONTROL_AF_STATE_PASSIVE_SCAN))
+        assertFalse(isSettled(afState = CameraMetadata.CONTROL_AF_STATE_ACTIVE_SCAN))
     }
 
     @Test
@@ -24,6 +28,8 @@ class CaptureRequestsTest {
                 aeState = CameraMetadata.CONTROL_AE_STATE_INACTIVE,
                 awbMode = CameraMetadata.CONTROL_AWB_MODE_SHADE,
                 awbState = CameraMetadata.CONTROL_AWB_STATE_INACTIVE,
+                afMode = CameraMetadata.CONTROL_AF_MODE_OFF,
+                afState = CameraMetadata.CONTROL_AF_STATE_INACTIVE,
             ),
         )
     }
@@ -36,13 +42,19 @@ class CaptureRequestsTest {
         assertTrue(isSettled(afMode = CameraMetadata.CONTROL_AF_MODE_CONTINUOUS_PICTURE, lensState = moving))
     }
 
+    @Test
+    fun aStateThePhoneDoesNotReportIsNotAwaited() {
+        assertTrue(isSettled(aeState = null, awbState = null, afState = null, lensState = null))
+    }
+
     /** Un cuadro ya asentado, salvo por lo que cambie cada prueba. */
     private fun isSettled(
         aeMode: Int = CameraMetadata.CONTROL_AE_MODE_ON,
-        aeState: Int = CameraMetadata.CONTROL_AE_STATE_CONVERGED,
+        aeState: Int? = CameraMetadata.CONTROL_AE_STATE_CONVERGED,
         awbMode: Int = CameraMetadata.CONTROL_AWB_MODE_AUTO,
-        awbState: Int = CameraMetadata.CONTROL_AWB_STATE_CONVERGED,
+        awbState: Int? = CameraMetadata.CONTROL_AWB_STATE_CONVERGED,
         afMode: Int = CameraMetadata.CONTROL_AF_MODE_CONTINUOUS_PICTURE,
-        lensState: Int = CameraMetadata.LENS_STATE_STATIONARY,
-    ) = com.photomax.app.camera.isSettled(aeMode, aeState, awbMode, awbState, afMode, lensState)
+        afState: Int? = CameraMetadata.CONTROL_AF_STATE_PASSIVE_FOCUSED,
+        lensState: Int? = CameraMetadata.LENS_STATE_STATIONARY,
+    ) = com.photomax.app.camera.isSettled(aeMode, aeState, awbMode, awbState, afMode, afState, lensState)
 }

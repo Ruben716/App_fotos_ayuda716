@@ -1,6 +1,7 @@
 package com.photomax.app.camera
 
 import android.hardware.camera2.CameraMetadata
+import androidx.camera.core.ImageCapture
 import org.junit.Assert.assertEquals
 import org.junit.Assert.assertNull
 import org.junit.Test
@@ -24,6 +25,12 @@ class LensTraitsTest {
         awbModes = (0..8).toSet(),
         colorModes = setOf(CameraMetadata.COLOR_CORRECTION_MODE_FAST, CameraMetadata.COLOR_CORRECTION_MODE_CCT),
         kelvinRange = 2_000..10_000,
+        outputFormats = setOf(
+            ImageCapture.OUTPUT_FORMAT_JPEG,
+            ImageCapture.OUTPUT_FORMAT_JPEG_ULTRA_HDR,
+            ImageCapture.OUTPUT_FORMAT_RAW,
+            ImageCapture.OUTPUT_FORMAT_RAW_JPEG,
+        ),
     )
 
     @Test
@@ -36,6 +43,7 @@ class LensTraitsTest {
             focus = FocusRange(nearestDiopters = 10f, isCalibrated = true),
             lights = Light.entries.toSet(),
             kelvin = 2_000..10_000,
+            formats = PhotoFormat.entries.toSet(),
         )
 
         assertEquals(expected, complete.toCapabilities())
@@ -115,5 +123,15 @@ class LensTraitsTest {
     fun kelvinNeedsItsOwnColorModeAndWhiteBalanceOff() {
         assertNull(complete.copy(colorModes = setOf(CameraMetadata.COLOR_CORRECTION_MODE_FAST)).toCapabilities().kelvin)
         assertNull(complete.copy(awbModes = setOf(CameraMetadata.CONTROL_AWB_MODE_AUTO)).toCapabilities().kelvin)
+    }
+
+    @Test
+    fun aCameraMayGiveRawButNotBothFilesAtOnce() {
+        val rawOnly = setOf(ImageCapture.OUTPUT_FORMAT_JPEG, ImageCapture.OUTPUT_FORMAT_RAW)
+
+        assertEquals(
+            setOf(PhotoFormat.JPEG, PhotoFormat.RAW),
+            complete.copy(outputFormats = rawOnly).toCapabilities().formats,
+        )
     }
 }

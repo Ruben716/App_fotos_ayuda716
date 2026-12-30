@@ -88,6 +88,11 @@ disparador van en el vidrio. Todas las pantallas usan el mismo lente (`LensLayou
 - Mientras `surfaceRequest` no sea nulo tiene que haber un visor en pantalla que lo atienda: CameraX espera 5 s y no
   reintenta hasta salir de la app.
 - Las opciones de una foto fija se deciden al construir `ImageCapture`; las de la vista previa, con `applyCamera2Interop`.
+- Exposición larga: la vista previa nunca pasa de 1/15 s y lo compensa con ISO (`previewExposure`). El tiempo real va en
+  un `ImageCapture` propio que se enlaza al disparar, con la misma `Preview`; si la siguiente foto dura igual, ya está.
+- Los DNG los escribe la app con `DngCreator` (`PhotoCapture`), no CameraX: la 1.7.0 repite en todos los RAW de un mismo
+  `ImageCapture` los datos del primero (`ProcessingNode.saveRawToDisk`; corregido en 1.8.0-alpha01). No subir de versión
+  sin preguntar. Al pasar a una 1.8 estable se puede volver a dejarle el archivo a CameraX.
 - Formato, cuadrícula e histograma se recuerdan; los ajustes manuales no: la app siempre abre en Auto. Cada cámara
   guarda los suyos mientras la app siga abierta.
 - Si el enfoque no está calibrado (`LENS_INFO_FOCUS_DISTANCE_CALIBRATION`), se muestra de 0 a 10 en vez de metros.

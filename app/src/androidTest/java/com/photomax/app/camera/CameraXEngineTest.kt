@@ -1,14 +1,9 @@
 package com.photomax.app.camera
 
-import android.content.ContentProvider
-import android.content.ContentResolver
-import android.content.ContentValues
 import android.content.Context
 import android.content.ContextWrapper
 import android.graphics.BitmapFactory
-import android.net.Uri
 import android.os.Looper
-import android.os.ParcelFileDescriptor
 import android.provider.MediaStore.MediaColumns
 import androidx.camera.lifecycle.ProcessCameraProvider
 import androidx.camera.lifecycle.awaitInstance
@@ -122,20 +117,16 @@ class CameraXEngineTest : EngineTest() {
 
     @Test
     fun aFullDiskIsAStorageFailureAndLeavesNoBrokenPhoto() = runBlocking<Unit> {
-        val fullDisk = FullDisk(gallery)
-        val engine = engineWithViewfinder(
-            object : ContextWrapper(context) {
-                override fun getApplicationContext() = this
-                override fun getContentResolver() = ContentResolver.wrap(fullDisk)
-            },
-        )
+        val fullDisk = FullDisk(brokenType = "image/jpeg")
+        val engine = engineWithViewfinder(fullDisk.phone)
         openCamera(engine, Lens.BACK)
         engine.awaitReady()
 
         val result = withTimeout(LIMIT) { engine.takePhoto {} }
 
         assertEquals(PhotoResult.Failed(PhotoFailure.STORAGE), result)
-        val brokenPhoto = fullDisk.inserted!!.also { photos += it }
+        photos += fullDisk.inserted
+        val brokenPhoto = fullDisk.inserted.single()
         gallery.query(brokenPhoto, null, null, null, null)!!.use { assertEquals(0, it.count) }
     }
 
@@ -188,35 +179,5 @@ class CameraXEngineTest : EngineTest() {
             check(repaired || name != CAMERA_SERVICE) { "El servicio de cámara no responde" }
             return super.getSystemService(name)
         }
-    }
-
-    /** La galería de verdad, pero cada archivo se queda a medio escribir, como cuando se llena el disco. */
-    private class FullDisk(private val gallery: ContentResolver) : ContentProvider() {
-        var inserted: Uri? = null
-
-        override fun onCreate() = true
-
-        override fun getType(uri: Uri) = gallery.getType(uri)
-
-        override fun insert(uri: Uri, values: ContentValues?) = gallery.insert(uri, values).also { inserted = it }
-
-        override fun openFile(uri: Uri, mode: String): ParcelFileDescriptor? {
-            gallery.openOutputStream(uri)!!.use { it.write(0xFF) }
-            return gallery.openFileDescriptor(uri, "r")
-        }
-
-        override fun update(uri: Uri, values: ContentValues?, selection: String?, args: Array<out String>?) =
-            gallery.update(uri, values, selection, args)
-
-        override fun delete(uri: Uri, selection: String?, args: Array<out String>?) =
-            gallery.delete(uri, selection, args)
-
-        override fun query(
-            uri: Uri,
-            projection: Array<out String>?,
-            selection: String?,
-            args: Array<out String>?,
-            order: String?,
-        ) = gallery.query(uri, projection, selection, args, order)
     }
 }

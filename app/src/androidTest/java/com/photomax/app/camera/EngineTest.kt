@@ -1,14 +1,19 @@
 package com.photomax.app.camera
 
 import android.Manifest
+import android.content.ContentProvider
 import android.content.ContentResolver
+import android.content.ContentUris
+import android.content.ContentValues
 import android.content.Context
+import android.content.ContextWrapper
 import android.graphics.ImageFormat
 import android.media.ExifInterface
 import android.media.ImageReader
 import android.net.Uri
 import android.os.Handler
 import android.os.Looper
+import android.os.ParcelFileDescriptor
 import android.provider.MediaStore
 import android.provider.MediaStore.MediaColumns
 import androidx.camera.core.SurfaceRequest
@@ -27,12 +32,14 @@ import kotlinx.coroutines.flow.filterNotNull
 import kotlinx.coroutines.flow.first
 import kotlinx.coroutines.launch
 import kotlinx.coroutines.runBlocking
+import kotlinx.coroutines.withContext
 import kotlinx.coroutines.withTimeout
 import kotlinx.coroutines.withTimeoutOrNull
 import org.junit.After
 import org.junit.Assert.assertTrue
 import org.junit.Before
 import org.junit.Rule
+import java.util.Collections
 import kotlin.time.Duration.Companion.seconds
 
 /** Usa el motor de verdad con las cámaras del equipo, sea celular o emulador. */
@@ -80,7 +87,22 @@ abstract class EngineTest {
     protected suspend fun shoot(engine: CameraXEngine, onShutter: () -> Unit = {}): Uri {
         val result = withTimeout(LIMIT) { engine.takePhoto(onShutter) }
         assertTrue("$result", result is PhotoResult.Saved)
-        return Uri.parse((result as PhotoResult.Saved).uri).also { photos += it }
+        return Uri.parse((result as PhotoResult.Saved).uri).also { photos += filesOf(it).values }
+    }
+
+    /** Los archivos de una foto que se ven en la galería, por tipo: el que devolvió el motor y los de igual nombre. */
+    protected fun filesOf(photo: Uri): Map<String, Uri> {
+        val name = gallery.query(photo, arrayOf(MediaColumns.DISPLAY_NAME), null, null, null)!!.use { row ->
+            row.moveToFirst()
+            row.getString(0).substringBeforeLast('.')
+        }
+        val columns = arrayOf(MediaColumns._ID, MediaColumns.MIME_TYPE)
+        val sameName = "${MediaColumns.DISPLAY_NAME} LIKE ?"
+        return gallery.query(IMAGES, columns, sameName, arrayOf("$name.%"), null)!!.use { rows ->
+            buildMap {
+                while (rows.moveToNext()) put(rows.getString(1), ContentUris.withAppendedId(IMAGES, rows.getLong(0)))
+            }
+        }
     }
 
     protected fun exifOf(photo: Uri): ExifInterface = gallery.openInputStream(photo)!!.use { ExifInterface(it) }
@@ -90,6 +112,9 @@ abstract class EngineTest {
     protected suspend fun <T> StateFlow<T>.await(condition: (T) -> Boolean): T =
         withTimeoutOrNull(LIMIT) { first(condition) } ?: throw AssertionError("Pasaron $LIMIT y sigue en $value")
 
+    /** Como la interfaz, que siempre llama al motor desde el hilo principal. */
+    protected suspend fun onMain(block: () -> Unit) = withContext(Dispatchers.Main.immediate) { block() }
+
     protected fun moveOwnerTo(state: Lifecycle.State) =
         InstrumentationRegistry.getInstrumentation().runOnMainSync { testOwner.lifecycle.currentState = state }
 
@@ -97,9 +122,50 @@ abstract class EngineTest {
         override val lifecycle = LifecycleRegistry(this)
     }
 
+    /**
+     * La galería de verdad, pero los archivos de tipo [brokenType] se quedan a medio escribir, como cuando se llena el
+     * disco.
+     */
+    protected inner class FullDisk(private val brokenType: String) : ContentProvider() {
+        val inserted: MutableList<Uri> = Collections.synchronizedList(mutableListOf())
+
+        /** El teléfono que tiene ese disco, para dárselo al motor. */
+        val phone: Context = object : ContextWrapper(this@EngineTest.context) {
+            override fun getApplicationContext() = this
+            override fun getContentResolver() = ContentResolver.wrap(this@FullDisk)
+        }
+
+        override fun onCreate() = true
+
+        override fun getType(uri: Uri) = gallery.getType(uri)
+
+        override fun insert(uri: Uri, values: ContentValues?) = gallery.insert(uri, values)?.also { inserted += it }
+
+        override fun openFile(uri: Uri, mode: String): ParcelFileDescriptor? {
+            if (getType(uri) != brokenType) return gallery.openFileDescriptor(uri, mode)
+            gallery.openOutputStream(uri)!!.use { it.write(0xFF) }
+            return gallery.openFileDescriptor(uri, "r")
+        }
+
+        override fun update(uri: Uri, values: ContentValues?, selection: String?, args: Array<out String>?) =
+            gallery.update(uri, values, selection, args)
+
+        override fun delete(uri: Uri, selection: String?, args: Array<out String>?) =
+            gallery.delete(uri, selection, args)
+
+        override fun query(
+            uri: Uri,
+            projection: Array<out String>?,
+            selection: String?,
+            args: Array<out String>?,
+            order: String?,
+        ) = gallery.query(uri, projection, selection, args, order)
+    }
+
     protected companion object {
         // El emulador sin aceleración tarda muchos segundos en abrir la cámara.
         val LIMIT = 180.seconds
+        const val SECOND = 1_000_000_000L
         val IMAGES: Uri = MediaStore.Images.Media.getContentUri(MediaStore.VOLUME_EXTERNAL_PRIMARY)
     }
 }

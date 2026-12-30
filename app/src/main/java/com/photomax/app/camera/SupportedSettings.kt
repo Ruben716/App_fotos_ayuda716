@@ -23,6 +23,12 @@ internal fun CaptureSettings.supportedBy(lens: LensCapabilities): CaptureSetting
     )
 }
 
+/** Un formato que [lens] no tiene pasa a JPEG, y el histograma se apaga si no se puede calcular con ese formato. */
+internal fun CameraOutputs.supportedBy(lens: LensCapabilities): CameraOutputs {
+    val format = if (format in lens.formats) format else PhotoFormat.JPEG
+    return CameraOutputs(format, histogram && format in lens.histogramFormats)
+}
+
 /** Los mismos ajustes con una exposición que aguante la vista previa; véase [previewExposure]. */
 internal fun CaptureSettings.forPreview(lens: LensCapabilities): CaptureSettings {
     val nanos = exposureNanos ?: return this

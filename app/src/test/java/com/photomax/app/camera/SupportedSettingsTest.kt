@@ -126,6 +126,29 @@ class SupportedSettingsTest {
         assertEquals(long, long.fixedAt(CameraReadings(focusDiopters = 0.3f), fixedFocus))
     }
 
+    @Test
+    fun aFormatTheLensLacksBecomesJpeg() {
+        val rawLens = lens.copy(formats = setOf(PhotoFormat.JPEG, PhotoFormat.RAW))
+
+        assertEquals(CameraOutputs(PhotoFormat.RAW), CameraOutputs(PhotoFormat.RAW).supportedBy(rawLens))
+        assertEquals(CameraOutputs(PhotoFormat.JPEG), CameraOutputs(PhotoFormat.RAW_JPEG).supportedBy(rawLens))
+    }
+
+    @Test
+    fun theHistogramDependsOnTheFormatThatIsReallyUsed() {
+        val rawLens = lens.copy(
+            formats = setOf(PhotoFormat.JPEG, PhotoFormat.RAW),
+            histogramFormats = setOf(PhotoFormat.JPEG),
+        )
+
+        fun hasHistogram(format: PhotoFormat) =
+            CameraOutputs(format, histogram = true).supportedBy(rawLens).histogram
+
+        assertEquals(true, hasHistogram(PhotoFormat.JPEG))
+        assertEquals(false, hasHistogram(PhotoFormat.RAW))
+        assertEquals(true, hasHistogram(PhotoFormat.RAW_JPEG))
+    }
+
     private companion object {
         const val SECOND = 1_000_000_000L
     }

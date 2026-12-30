@@ -182,6 +182,9 @@ class CameraViewModel(private val engine: CameraEngine, private val choiceStore:
         choiceStore.save(_uiState.value.choices)
     }
 
+    /** Tocaron la imagen para enfocar, pero el enfoque lo fijó la persona: soltarlo sin preguntar sería perderlo. */
+    fun onTapWithFixedFocus() = _uiState.update { it.copy(message = CameraMessage.FOCUS_FIXED) }
+
     fun onMessageShown() = _uiState.update { it.copy(message = null) }
 
     private companion object {

@@ -305,6 +305,17 @@ class CameraViewModelTest {
     }
 
     @Test
+    fun tappingTheImageWithAFixedFocusExplainsItAndKeepsTheFocus() = runTest {
+        openPhone()
+        viewModel.onDialTurned(Control.FOCUS, 0)
+
+        viewModel.onTapWithFixedFocus()
+
+        assertEquals(CameraMessage.FOCUS_FIXED, state.message)
+        assertEquals(CaptureSettings(focusDiopters = 10f), engine.settings)
+    }
+
+    @Test
     fun eachCameraKeepsItsOwnSettings() = runTest {
         openPhone()
         viewModel.onDialTurned(Control.FOCUS, 0)

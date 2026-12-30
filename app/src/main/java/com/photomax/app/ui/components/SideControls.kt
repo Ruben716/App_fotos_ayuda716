@@ -1,6 +1,10 @@
 package com.photomax.app.ui.components
 
 import android.content.ContentResolver
+import android.graphics.Bitmap
+import android.graphics.Matrix
+import android.net.Uri
+import android.provider.MediaStore.MediaColumns
 import android.util.Size
 import androidx.compose.animation.AnimatedContent
 import androidx.compose.animation.animateColorAsState
@@ -92,13 +96,32 @@ internal fun rememberThumbnail(uri: String?): Thumbnail? {
 
 private suspend fun ContentResolver.readThumbnail(uri: String, sizePx: Int): Thumbnail? = withContext(Dispatchers.IO) {
     try {
-        Thumbnail(uri, loadThumbnail(uri.toUri(), Size(sizePx, sizePx), null).asImageBitmap())
+        val photo = uri.toUri()
+        val image = loadThumbnail(photo, Size(sizePx, sizePx), null)
+        Thumbnail(uri, image.turned(missingTurn(photo, image)).asImageBitmap())
     } catch (_: IOException) {
         null
     } catch (_: SecurityException) {
         // Así responde MediaStore cuando la foto ya no existe.
         null
     }
+}
+
+/** Android endereza la miniatura de un JPEG, pero la de un DNG la entrega como la vio el sensor: casi siempre acostada. */
+private fun ContentResolver.missingTurn(photo: Uri, thumbnail: Bitmap): Int {
+    if (getType(photo) == "image/jpeg") return 0
+    val turn = query(photo, arrayOf(MediaColumns.ORIENTATION), null, null, null)?.use {
+        if (it.moveToFirst()) it.getInt(0) else 0
+    } ?: 0
+    // Por si algún celular sí la endereza: una foto vertical ya sería más alta que ancha.
+    val isAlreadyUpright = turn % 180 != 0 && thumbnail.height > thumbnail.width
+    return if (isAlreadyUpright) 0 else turn
+}
+
+private fun Bitmap.turned(degrees: Int): Bitmap {
+    if (degrees == 0) return this
+    val turn = Matrix().apply { setRotate(degrees.toFloat()) }
+    return Bitmap.createBitmap(this, 0, 0, width, height, turn, true)
 }
 
 /** Pasa de la cámara trasera a la frontal y de vuelta. */

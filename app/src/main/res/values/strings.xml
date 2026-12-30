@@ -62,6 +62,7 @@
     <string name="capture_failed">No se pudo tomar la foto. Inténtalo de nuevo.</string>
     <string name="storage_failed">No se pudo guardar la foto. Revisa si queda espacio en el celular.</string>
     <string name="exposure_fixed_together">ISO y obturador se fijan juntos: esta cámara no permite uno solo.</string>
+    <string name="focus_fixed">El enfoque está fijo. Con dos toques en Enfoque vuelve a Auto.</string>
     <string name="hold_still">No muevas el celular</string>
     <string name="preview_darker">La foto saldrá más clara que la vista previa</string>
     <string name="open_photo_failed">No se pudo abrir la foto</string>

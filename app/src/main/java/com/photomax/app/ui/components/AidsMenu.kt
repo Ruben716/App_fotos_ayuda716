@@ -73,18 +73,20 @@ private fun SwitchRow(
     detail = unavailable,
     modifier = Modifier.toggleable(isOn, enabled = unavailable == null, role = Role.Switch, onValueChange = onChange),
     leading = { Icon(icon, contentDescription = null, tint = if (unavailable == null) Chalk else Pewter) },
+    // Un interruptor que no se puede mover solo confunde: la explicación ya dice por qué.
     trailing = {
-        Switch(
-            checked = isOn,
-            onCheckedChange = null,
-            enabled = unavailable == null,
-            colors = SwitchDefaults.colors(
-                checkedThumbColor = Color.Black,
-                checkedTrackColor = Chalk,
-                uncheckedThumbColor = Fog,
-                uncheckedTrackColor = Color.Transparent,
-                uncheckedBorderColor = Pewter,
-            ),
-        )
+        if (unavailable == null) {
+            Switch(
+                checked = isOn,
+                onCheckedChange = null,
+                colors = SwitchDefaults.colors(
+                    checkedThumbColor = Color.Black,
+                    checkedTrackColor = Chalk,
+                    uncheckedThumbColor = Fog,
+                    uncheckedTrackColor = Color.Transparent,
+                    uncheckedBorderColor = Pewter,
+                ),
+            )
+        }
     },
 )

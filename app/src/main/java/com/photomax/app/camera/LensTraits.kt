@@ -4,6 +4,9 @@ import android.annotation.SuppressLint
 import android.hardware.camera2.CameraCharacteristics
 import android.hardware.camera2.CameraMetadata
 import android.os.Build
+import androidx.camera.camera2.interop.cameraCharacteristics
+import androidx.camera.core.CameraInfo
+import androidx.camera.core.ImageCapture
 
 /** Lo que declara una cámara, en valores simples: así se prueba sin un teléfono qué se decide con ello. */
 internal data class LensTraits(
@@ -18,9 +21,14 @@ internal data class LensTraits(
     val awbModes: Set<Int> = emptySet(),
     val colorModes: Set<Int> = emptySet(),
     val kelvinRange: IntRange? = null,
+    val outputFormats: Set<Int> = setOf(ImageCapture.OUTPUT_FORMAT_JPEG),
 )
 
-internal fun CameraCharacteristics.traits(): LensTraits {
+internal fun CameraInfo.traits(): LensTraits = cameraCharacteristics.traits().copy(
+    outputFormats = ImageCapture.getImageCaptureCapabilities(this).supportedOutputFormats,
+)
+
+private fun CameraCharacteristics.traits(): LensTraits {
     val traits = LensTraits(
         capabilities = valuesOf(CameraCharacteristics.REQUEST_AVAILABLE_CAPABILITIES),
         aeModes = valuesOf(CameraCharacteristics.CONTROL_AE_AVAILABLE_MODES),
@@ -65,6 +73,7 @@ internal fun LensTraits.toCapabilities(): LensCapabilities {
         },
         lights = Light.entries.filter { it.awbMode in awbModes }.toSet(),
         kelvin = kelvinRange.takeIf { fixesKelvin },
+        formats = PhotoFormat.entries.filter { it.outputFormat in outputFormats }.toSet(),
     )
 }
 
