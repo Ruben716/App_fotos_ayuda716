@@ -61,11 +61,16 @@ sdk sdk install platform-tools platforms/android-37.1 build-tools/36.0.0
   - Antes de abrir la app: `adb shell setprop debug.hwui.drawing_enabled 1` (la imagen ATD no dibuja nada) y
     `adb shell cmd overlay disable com.android.internal.emulation.pixel_5` (le quita el recorte de pantalla del Pixel).
   - La app depurable da ANR ahí. Las pruebas se corren en una copia del proyecto con `isDebuggable = false` en `debug`.
-  - Recién instalada va interpretada y también puede dar ANR: antes de abrirla,
-    `adb shell cmd package compile -m speed -f com.photomax.app`.
+  - Recién instalada va interpretada, y así da ANR y pierde fotos: antes de abrirla,
+    `adb shell cmd package compile -m speed -f com.photomax.app`. Con la copia de pruebas tarda hasta 10 minutos; no
+    seguir hasta que `adb shell dumpsys package dexopt` diga `status=speed`.
   - `adb shell input` y `screencap` se cuelgan con la cámara abierta. Capturas: `adb emu screenrecord screenshot <carpeta>`;
     toques: `event mouse <x> <y> 0 <1|0>` en la consola del emulador (puerto 5554, clave en `~/.emulator_console_auth_token`).
+  - Las teclas de volumen no llegan por esa consola: `adb root` y `sendevent /dev/input/event1 1 114 1`, luego `… 0 0 0`;
+    para soltarla, lo mismo con `1 114 0`. Girar el teléfono: `adb emu sensor set acceleration 9.81:0:0`.
   - No trae la app de Ajustes ni una galería. La cámara tarda más de 10 s en abrir o en cambiar de formato.
+  - Si sale «isn't responding» y el sistema entero va lento, es falta de procesador, no un bloqueo de la app.
+  - Con Android 15 solo sirven las pruebas de `camera/`: al dibujar la app entera, el emulador se cierra.
 
 ## Estado
 
